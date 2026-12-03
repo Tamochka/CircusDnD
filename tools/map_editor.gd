@@ -1,6 +1,12 @@
 extends Control
 
-const SCENE_PATH := "res://scenes/playground.tscn"
+const BASE_SCENE_PATH := "res://scenes/playground.tscn"
+const LEVEL_SCENES := [
+	{"name": "Кукла", "path": "res://scenes/levels/doll.tscn"},
+	{"name": "Бэппи", "path": "res://scenes/levels/beppi.tscn"},
+	{"name": "Фокусница", "path": "res://scenes/levels/magician.tscn"},
+	{"name": "Тест механик", "path": "res://scenes/levels/test_mechanics.tscn"},
+]
 const TILE := 24
 const SYMBOLS := [".", "#", "H", "G", "P", "S", "N", "D", "X", "B", "V", "I"]
 const COLORS := [
@@ -21,30 +27,15 @@ var deleting_links := false
 var editing_route := false
 var route_start := Vector2i(-1, -1)
 var selected_button := Vector2i(-1, -1)
+var current_scene_path := BASE_SCENE_PATH
+var current_level_index := 3
+var level_select: OptionButton
 
 @onready var canvas: Control = %Canvas
 @onready var status: Label = %Status
 
 
 func _ready() -> void:
-	var packed := load(SCENE_PATH) as PackedScene
-	var scene := packed.instantiate()
-	rows.assign(scene.get_node("Board").layout.strip_edges().split("\n", false))
-	links.assign(scene.get_node("Board").button_links.duplicate(true))
-	var board: GridBoard = scene.get_node("Board")
-	goblin_routes.assign(board.goblin_routes.duplicate(true))
-	if board.vent_links_configured:
-		vent_links.assign(board.vent_links.duplicate(true))
-	else:
-		var vents: Array[Vector2i] = []
-		for y in range(rows.size()):
-			for x in range(rows[y].length()):
-				if rows[y][x] == "V":
-					vents.append(Vector2i(x, y))
-		for index in range(0, vents.size() - 1, 2):
-			vent_links.append({"first": vents[index], "second": vents[index + 1]})
-	scene.free()
-	canvas.custom_minimum_size = Vector2(rows[0].length() * TILE, rows.size() * TILE)
 	canvas.draw.connect(_draw_map)
 	canvas.gui_input.connect(_map_input)
 	%Palette.item_selected.connect(_select)
@@ -53,6 +44,13 @@ func _ready() -> void:
 	for entry in ["Дракон (2×2)", "Дверь", "Кнопка дверей", "Вентиляция", "Предмет"]:
 		%Palette.add_item(entry)
 	var toolbar := %Save.get_parent()
+	level_select = OptionButton.new()
+	level_select.custom_minimum_size = Vector2(190, 1)
+	for level in LEVEL_SCENES:
+		level_select.add_item(level.name)
+	level_select.item_selected.connect(_select_level)
+	toolbar.add_child(level_select)
+	toolbar.move_child(level_select, 0)
 	status.reparent(toolbar.get_parent())
 	var extra_toolbar := HBoxContainer.new()
 	toolbar.get_parent().add_child(extra_toolbar)
@@ -74,7 +72,53 @@ func _ready() -> void:
 	route_button.text = "Маршрут гоблина"
 	extra_toolbar.add_child(route_button)
 	route_button.pressed.connect(_start_route_editing)
+	_load_level(current_level_index)
 	_status("Выбери объект и рисуй мышью. Правая кнопка стирает.")
+
+
+func _select_level(index: int) -> void:
+	if dirty:
+		level_select.select(current_level_index)
+		_status("Сначала сохрани текущую карту.")
+		return
+	_load_level(index)
+
+
+func _load_level(index: int) -> void:
+	var target_path: String = LEVEL_SCENES[index].path
+	var source_path := target_path if ResourceLoader.exists(target_path) else BASE_SCENE_PATH
+	var packed := ResourceLoader.load(source_path, "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+	if packed == null:
+		_status("Не удалось открыть карту уровня.")
+		return
+	var scene := packed.instantiate()
+	var board: GridBoard = scene.get_node("Board")
+	rows.assign(board.layout.strip_edges().split("\n", false))
+	links.assign(board.button_links.duplicate(true))
+	goblin_routes.assign(board.goblin_routes.duplicate(true))
+	vent_links.clear()
+	if board.vent_links_configured:
+		vent_links.assign(board.vent_links.duplicate(true))
+	else:
+		var vents: Array[Vector2i] = []
+		for y in range(rows.size()):
+			for x in range(rows[y].length()):
+				if rows[y][x] == "V":
+					vents.append(Vector2i(x, y))
+		for vent_index in range(0, vents.size() - 1, 2):
+			vent_links.append({"first": vents[vent_index], "second": vents[vent_index + 1]})
+	scene.free()
+	current_scene_path = target_path
+	current_level_index = index
+	level_select.select(index)
+	dirty = false
+	linking = false
+	linking_vents = false
+	deleting_links = false
+	editing_route = false
+	selected_button = Vector2i(-1, -1)
+	canvas.custom_minimum_size = Vector2(rows[0].length() * TILE, rows.size() * TILE)
+	canvas.queue_redraw()
 
 
 func _draw_map() -> void:
@@ -321,7 +365,8 @@ func _save() -> void:
 					if rows[y + offset.y][x + offset.x] != ".":
 						_status("Дракону нужно свободное место 2×2.")
 						return
-	var packed := ResourceLoader.load(SCENE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+	var source_path := current_scene_path if ResourceLoader.exists(current_scene_path) else BASE_SCENE_PATH
+	var packed := ResourceLoader.load(source_path, "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
 	var scene := packed.instantiate(PackedScene.GEN_EDIT_STATE_MAIN)
 	scene.get_node("Board").layout = map
 	scene.get_node("Board").button_links = links.duplicate(true)
@@ -332,12 +377,13 @@ func _save() -> void:
 	var result := output.pack(scene)
 	scene.free()
 	if result == OK:
-		result = ResourceSaver.save(output, SCENE_PATH)
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://scenes/levels"))
+		result = ResourceSaver.save(output, current_scene_path)
 	if result != OK:
 		_status("Ошибка сохранения: %s" % error_string(result))
 		return
 	dirty = false
-	_status("Сохранено. Запусти основную сцену через F5.")
+	_status("Сохранено: %s" % LEVEL_SCENES[current_level_index].name)
 
 
 func _status(message: String) -> void:
