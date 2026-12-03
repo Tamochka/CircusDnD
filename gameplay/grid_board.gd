@@ -11,6 +11,7 @@ const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN,
 @export var vent_links_configured := false
 @export var goblin_routes: Array[Dictionary] = []
 @export var events: Array[Dictionary] = []
+@export var npc_type := ""
 
 var bounds: Rect2i
 var player_start: Vector2i

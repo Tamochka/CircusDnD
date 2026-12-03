@@ -8,6 +8,7 @@ extends "res://gameplay/playground.gd"
 
 var requested := false
 var objective: Label
+var quest_item_cells: Array[Vector2i] = []
 
 
 func _ready() -> void:
@@ -16,6 +17,12 @@ func _ready() -> void:
 		goblin.body_texture = preload("res://assets/characters/goblin_jester.png")
 	npc.visible = board.npc_cell != Vector2i(-1, -1)
 	board.exit_open = not npc.visible
+	if npc.visible and not item_name.is_empty():
+		quest_item_cells.assign(board.items.duplicate())
+		board.items.clear()
+		board.queue_redraw()
+	else:
+		requested = true
 	var rows := status.get_parent()
 	inventory_label.reparent(rows, false)
 	inventory_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -46,6 +53,7 @@ func _try_interact() -> void:
 func _talk_to_npc() -> void:
 	if not requested:
 		requested = true
+		_reveal_quest_items()
 	elif item_name in inventory:
 		inventory.erase(item_name)
 		board.exit_open = true
@@ -68,6 +76,13 @@ func _collect_item(cell: Vector2i) -> bool:
 	_store_item(cell, item_name)
 	_show_objective()
 	return true
+
+
+func _reveal_quest_items() -> void:
+	for cell in quest_item_cells:
+		if cell not in board.items:
+			board.items.append(cell)
+	board.queue_redraw()
 
 
 func _enter_hideout(hideout: GridHideout) -> void:

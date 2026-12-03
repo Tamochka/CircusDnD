@@ -16,6 +16,7 @@ var dragon: GridDragon
 var inventory: Array[String] = []
 var inventory_label: Label
 var proximity_turns: Dictionary = {}
+var catch_overlay: Control
 
 var _hideout_exit: Vector2i
 var _hideout_exit_direction := Vector2i.ZERO
@@ -72,8 +73,10 @@ func _ready() -> void:
 	inventory_label.size = Vector2(360, 40)
 	inventory_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hud.add_child(inventory_label)
+	_create_catch_overlay()
 	_update_inventory()
 	npc.position = GridBoard.center_of(board.npc_cell)
+	_configure_npc()
 	camera.start_at(player.position, Vector2(board.bounds.size) * GridBoard.TILE_SIZE)
 	dialogue.visibility_changed.connect(_update_hud_visibility)
 	$HUD/Panel/Margin/Rows/Controls.text = (
@@ -91,9 +94,28 @@ func _ready() -> void:
 	_update_status()
 
 
+func _configure_npc() -> void:
+	var profiles := {
+		"card_artist": {"id": "card_artist", "name": "Карточный артист", "texture": "res://assets/characters/card_artist/chibi.png"},
+		"doll": {"id": "doll", "name": "Кукла", "texture": "res://assets/characters/doll/chibi.png"},
+		"beppi": {"id": "beppi", "name": "Бэппи", "texture": "res://assets/characters/beppi/chibi.png"},
+		"magician": {"id": "magician", "name": "Фокусница", "texture": "res://assets/characters/card_artist/chibi.png"},
+	}
+	var profile: Dictionary = profiles.get(board.npc_type, {})
+	if profile.is_empty():
+		return
+	npc.speaker_id = profile.id
+	npc.display_name = profile.name
+	var chibi := npc.get_node_or_null("Chibi") as Sprite2D
+	if chibi != null:
+		chibi.texture = load(profile.texture)
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if not key.pressed or key.echo or dialogue.visible:
+	if not key.pressed or dialogue.visible:
+		return
+	if key.echo and not _is_movement_key(key):
 		return
 	if KeyBindings.matches(key, "restart"):
 		get_tree().reload_current_scene()
@@ -111,6 +133,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_select_hideout_exit(Vector2i.LEFT)
 		elif KeyBindings.matches(key, "interact"):
 			_try_interact()
+		elif KeyBindings.matches(key, "wait"):
+			_advance_turn(false)
 		return
 	if KeyBindings.matches(key, "move_up") or key.physical_keycode == KEY_UP:
 		_try_move(Vector2i.UP, key.shift_pressed)
@@ -131,8 +155,7 @@ func _try_move(direction: Vector2i, dash_requested := false) -> void:
 		return
 	player.face(direction)
 	var next_cell := player.cell + direction
-	if dash_requested:
-		_try_dash(direction)
+	if dash_requested and dash_steps_left == 0 and _try_dash(direction):
 		return
 	if _has_goblin(next_cell):
 		_advance_turn(false)
@@ -148,24 +171,34 @@ func _try_move(direction: Vector2i, dash_requested := false) -> void:
 		_advance_turn(false)
 
 
-func _try_dash(direction: Vector2i) -> void:
+func _try_dash(direction: Vector2i) -> bool:
 	if dash_steps_left > 0:
-		return
+		return false
 	var first := player.cell + direction
 	var second := first + direction
 	if dragon != null and (first in dragon.next_cells(board) or second in dragon.next_cells(board)):
-		return
+		return false
 	if _has_goblin(first):
-		return
+		return false
 	if not board.is_walkable(first):
-		return
+		return false
 	if _has_goblin(second):
-		return
+		return false
 	if not board.is_walkable(second):
-		return
+		return false
 	player.move_to(second)
 	dash_steps_left = DASH_RECHARGE_STEPS
 	_advance_turn(true)
+	return true
+
+
+func _is_movement_key(key: InputEventKey) -> bool:
+	return (
+		KeyBindings.matches(key, "move_up") or key.physical_keycode == KEY_UP
+		or KeyBindings.matches(key, "move_right") or key.physical_keycode == KEY_RIGHT
+		or KeyBindings.matches(key, "move_down") or key.physical_keycode == KEY_DOWN
+		or KeyBindings.matches(key, "move_left") or key.physical_keycode == KEY_LEFT
+	)
 
 
 func _touches_goblin(cell: Vector2i) -> bool:
@@ -179,6 +212,40 @@ func _touches_goblin(cell: Vector2i) -> bool:
 func _catch_player() -> void:
 	caught = true
 	_update_status()
+
+
+func _create_catch_overlay() -> void:
+	catch_overlay = Control.new()
+	catch_overlay.name = "CatchOverlay"
+	catch_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	catch_overlay.z_index = 100
+	catch_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud.add_child(catch_overlay)
+	var red := Color(0.9, 0.03, 0.06, 0.78)
+	var edges := [
+		{"position": Vector2(0, 0), "size": Vector2(1, 28)},
+		{"position": Vector2(0, -28), "size": Vector2(1, 28), "bottom": true},
+		{"position": Vector2(0, 0), "size": Vector2(28, 1)},
+		{"position": Vector2(-28, 0), "size": Vector2(28, 1), "right": true},
+	]
+	for edge in edges:
+		var panel := ColorRect.new()
+		panel.color = red
+		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if edge.get("bottom", false):
+			panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+			panel.offset_top = -28
+		else:
+			panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
+			panel.offset_bottom = 28
+		if edge.get("right", false):
+			panel.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+			panel.offset_left = -28
+		elif edge["size"].x == 28:
+			panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+			panel.offset_right = 28
+		catch_overlay.add_child(panel)
+	catch_overlay.visible = false
 
 
 func _try_interact() -> void:
@@ -375,4 +442,6 @@ func _update_status() -> void:
 		else:
 			state = "В укрытии · направление — выбрать выход · %s — выйти" % OS.get_keycode_string(KeyBindings.key_for("interact"))
 	var dash_state := "готов" if dash_steps_left == 0 else "шагов: %d" % dash_steps_left
+	if catch_overlay != null:
+		catch_overlay.visible = caught
 	status.text = "Ход %d  ·  Рывок: %s  ·  %s" % [turns, dash_state, state]

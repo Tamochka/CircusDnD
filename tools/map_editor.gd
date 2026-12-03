@@ -7,6 +7,12 @@ const LEVEL_SCENES := [
 	{"name": "Фокусница", "path": "res://scenes/levels/magician.tscn"},
 	{"name": "Тест механик", "path": "res://scenes/levels/test_mechanics.tscn"},
 ]
+const NPC_TYPES := [
+	{"id": "card_artist", "name": "Карточный артист"},
+	{"id": "doll", "name": "Кукла"},
+	{"id": "beppi", "name": "Бэппи"},
+	{"id": "magician", "name": "Фокусница"},
+]
 const TILE := 24
 const SYMBOLS := [".", "#", "H", "G", "P", "S", "N", "D", "X", "B", "V", "I", "E"]
 const COLORS := [
@@ -33,6 +39,8 @@ var selected_button := Vector2i(-1, -1)
 var current_scene_path := BASE_SCENE_PATH
 var current_level_index := 3
 var level_select: OptionButton
+var npc_type := "card_artist"
+var npc_type_select: OptionButton
 
 @onready var canvas: Control = %Canvas
 @onready var status: Label = %Status
@@ -59,6 +67,15 @@ func _ready() -> void:
 	toolbar.get_parent().add_child(extra_toolbar)
 	toolbar.get_parent().move_child(extra_toolbar, 1)
 	toolbar.get_parent().move_child(status, 2)
+	var npc_label := Label.new()
+	npc_label.text = "НПС:"
+	extra_toolbar.add_child(npc_label)
+	npc_type_select = OptionButton.new()
+	for npc_entry in NPC_TYPES:
+		npc_type_select.add_item(npc_entry.name)
+		npc_type_select.set_item_metadata(npc_type_select.item_count - 1, npc_entry.id)
+	npc_type_select.item_selected.connect(_select_npc_type)
+	extra_toolbar.add_child(npc_type_select)
 	var link_button := Button.new()
 	link_button.text = "Связать кнопку и дверь"
 	%Save.get_parent().add_child(link_button)
@@ -108,6 +125,11 @@ func _load_level(index: int) -> void:
 	links.assign(board.button_links.duplicate(true))
 	goblin_routes.assign(board.goblin_routes.duplicate(true))
 	events.assign(board.events.duplicate(true))
+	npc_type = board.npc_type
+	if npc_type.is_empty():
+		var scene_npc := scene.get_node_or_null("CardArtist") as DialogueNPC
+		if scene_npc != null and not scene_npc.speaker_id.is_empty():
+			npc_type = scene_npc.speaker_id
 	vent_links.clear()
 	if board.vent_links_configured:
 		vent_links.assign(board.vent_links.duplicate(true))
@@ -123,6 +145,13 @@ func _load_level(index: int) -> void:
 	current_scene_path = target_path
 	current_level_index = index
 	level_select.select(index)
+	if npc_type_select != null:
+		var npc_index := 0
+		for option in NPC_TYPES.size():
+			if NPC_TYPES[option].id == npc_type:
+				npc_index = option
+				break
+		npc_type_select.select(npc_index)
 	dirty = false
 	linking = false
 	linking_vents = false
@@ -271,6 +300,12 @@ func _select(index: int) -> void:
 	event_mode = ""
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
+
+
+func _select_npc_type(index: int) -> void:
+	npc_type = NPC_TYPES[index].id
+	dirty = true
+	_status("НПС выбран: %s. Сохрани карту." % NPC_TYPES[index].name)
 
 
 func _start_linking() -> void:
@@ -455,6 +490,7 @@ func _save() -> void:
 	scene.get_node("Board").vent_links_configured = true
 	scene.get_node("Board").goblin_routes = goblin_routes.duplicate(true)
 	scene.get_node("Board").events = events.duplicate(true)
+	scene.get_node("Board").npc_type = npc_type
 	var output := PackedScene.new()
 	var result := output.pack(scene)
 	scene.free()
