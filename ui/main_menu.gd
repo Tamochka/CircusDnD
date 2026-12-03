@@ -26,6 +26,8 @@ const ACTIONS := [
 
 func _ready() -> void:
 	KeyBindings.refresh()
+	resized.connect(_fit_front)
+	_fit_front()
 	_show_main()
 
 
@@ -45,7 +47,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _clear_content() -> void:
-	if content != null:
+	if content == $Front/Invitation:
+		$Front.hide()
+		$Accent.show()
+	elif content != null:
+		content.hide()
 		content.queue_free()
 	content = null
 
@@ -76,13 +82,22 @@ func _button(text: String, callback: Callable) -> Button:
 
 
 func _show_main() -> void:
-	var shell := _make_shell("CIRCUS DND")
-	var spacer := Control.new()
-	spacer.custom_minimum_size = Vector2(1, 48)
-	shell.add_child(spacer)
-	shell.add_child(_button("Play", _show_levels))
-	shell.add_child(_button("Option", _show_options))
-	shell.add_child(_button("Exit", func(): get_tree().quit()))
+	_clear_content()
+	content = $Front/Invitation
+	$Accent.hide()
+	$Front.show()
+	$Front/Invitation/Play.grab_focus()
+
+
+func _fit_front() -> void:
+	var front: Control = $Front
+	var factor := minf(size.x / front.size.x, size.y / front.size.y)
+	front.scale = Vector2(factor, factor)
+	front.position = (size - front.size * factor) / 2.0
+
+
+func _quit_game() -> void:
+	get_tree().quit()
 
 
 func _show_levels() -> void:

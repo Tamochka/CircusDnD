@@ -1,6 +1,51 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://ui/main_menu.gd" id="1_menu"]
+
+[ext_resource type="Texture2D" path="res://assets/menu/underground_circus.png" id="2_art"]
+
+[sub_resource type="SystemFont" id="Print"]
+font_names = PackedStringArray("Georgia", "Liberation Serif", "Noto Serif", "serif")
+font_weight = 700
+
+[sub_resource type="StyleBoxFlat" id="Paper"]
+draw_center = false
+border_color = Color(0.38, 0.17, 0.19, 0.75)
+border_width_bottom = 1
+
+[sub_resource type="StyleBoxFlat" id="RedInk"]
+bg_color = Color(0.31, 0.10, 0.15, 1)
+
+[sub_resource type="StyleBoxFlat" id="DarkInk"]
+bg_color = Color(0.20, 0.075, 0.11, 1)
+
+[sub_resource type="StyleBoxFlat" id="Focus"]
+draw_center = false
+border_color = Color(0.47, 0.20, 0.23, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+expand_margin_left = 3.0
+expand_margin_top = 3.0
+expand_margin_right = 3.0
+expand_margin_bottom = 3.0
+
+[sub_resource type="StyleBoxLine" id="Rule"]
+color = Color(0.42, 0.17, 0.20, 1)
+thickness = 2
+
+[sub_resource type="Theme" id="Invitation"]
+default_font = SubResource("Print")
+Button/font_sizes/font_size = 26
+Button/colors/font_color = Color(0.23, 0.11, 0.13, 1)
+Button/colors/font_focus_color = Color(0.23, 0.11, 0.13, 1)
+Button/colors/font_hover_color = Color(1, 0.90, 0.74, 1)
+Button/colors/font_pressed_color = Color(1, 0.90, 0.74, 1)
+Button/styles/normal = SubResource("Paper")
+Button/styles/focus = SubResource("Focus")
+Button/styles/hover = SubResource("RedInk")
+Button/styles/pressed = SubResource("DarkInk")
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -33,3 +78,65 @@ grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
 color = Color(0.46, 0.12, 0.22, 1)
+
+
+[node name="Front" type="Control" parent="."]
+layout_mode = 0
+offset_right = 1280.0
+offset_bottom = 720.0
+mouse_filter = 2
+
+[node name="Illustration" type="TextureRect" parent="Front"]
+layout_mode = 1
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = ExtResource("2_art")
+expand_mode = 1
+
+[node name="Invitation" type="VBoxContainer" parent="Front"]
+layout_mode = 0
+offset_left = 920.0
+offset_top = 218.0
+offset_right = 1170.0
+offset_bottom = 564.0
+alignment = 1
+theme = SubResource("Invitation")
+theme_override_constants/separation = 15
+
+[node name="Title" type="Label" parent="Front/Invitation"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.26, 0.09, 0.13, 1)
+theme_override_font_sizes/font_size = 34
+text = "CIRCUS DND"
+horizontal_alignment = 1
+
+[node name="Rule" type="HSeparator" parent="Front/Invitation"]
+layout_mode = 2
+theme_override_styles/separator = SubResource("Rule")
+
+[node name="Play" type="Button" parent="Front/Invitation"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 54)
+mouse_default_cursor_shape = 2
+theme_override_styles/normal = SubResource("RedInk")
+theme_override_styles/hover = SubResource("DarkInk")
+theme_override_colors/font_color = Color(1, 0.9, 0.74, 1)
+theme_override_colors/font_focus_color = Color(1, 0.9, 0.74, 1)
+text = "Play"
+
+[node name="Options" type="Button" parent="Front/Invitation"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 54)
+mouse_default_cursor_shape = 2
+text = "Option"
+
+[node name="Exit" type="Button" parent="Front/Invitation"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 54)
+mouse_default_cursor_shape = 2
+text = "Exit"
+
+[connection signal="pressed" from="Front/Invitation/Play" to="." method="_show_levels"]
+[connection signal="pressed" from="Front/Invitation/Options" to="." method="_show_options"]
+[connection signal="pressed" from="Front/Invitation/Exit" to="." method="_quit_game"]
