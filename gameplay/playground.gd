@@ -18,6 +18,7 @@ var inventory_label: Label
 var proximity_turns: Dictionary = {}
 
 var _hideout_exit: Vector2i
+var _hideout_exit_direction := Vector2i.ZERO
 
 @onready var board: GridBoard = $Board
 @onready var player: GridActor = $Player
@@ -98,6 +99,18 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_tree().reload_current_scene()
 		return
 	if caught:
+		return
+	if active_hideout != null:
+		if KeyBindings.matches(key, "move_up") or key.physical_keycode == KEY_UP:
+			_select_hideout_exit(Vector2i.UP)
+		elif KeyBindings.matches(key, "move_right") or key.physical_keycode == KEY_RIGHT:
+			_select_hideout_exit(Vector2i.RIGHT)
+		elif KeyBindings.matches(key, "move_down") or key.physical_keycode == KEY_DOWN:
+			_select_hideout_exit(Vector2i.DOWN)
+		elif KeyBindings.matches(key, "move_left") or key.physical_keycode == KEY_LEFT:
+			_select_hideout_exit(Vector2i.LEFT)
+		elif KeyBindings.matches(key, "interact"):
+			_try_interact()
 		return
 	if KeyBindings.matches(key, "move_up") or key.physical_keycode == KEY_UP:
 		_try_move(Vector2i.UP, key.shift_pressed)
@@ -203,6 +216,22 @@ func _store_item(cell: Vector2i, item: String) -> void:
 	inventory.append(item)
 	board.queue_redraw()
 	_update_inventory()
+	_run_events("item_picked", cell)
+
+
+func _run_events(trigger: String, source: Vector2i) -> void:
+	for event in board.events.duplicate(true):
+		if event.get("trigger", "") != trigger or event.get("source", Vector2i(-1, -1)) != source:
+			continue
+		var target: Vector2i = event.get("target", Vector2i(-1, -1))
+		if event.get("action", "spawn_item") == "open_doors":
+			var chain := board.door_chain(target)
+			if not chain.is_empty():
+				board.set_door_state(chain, true)
+				_run_events("door_opened", target)
+		elif target not in board.items and board.is_walkable(target):
+			board.items.append(target)
+		board.queue_redraw()
 
 
 func _use_vent(source: Vector2i) -> void:
@@ -237,10 +266,15 @@ func _toggle_doors(button: Vector2i) -> void:
 			for cell in chain:
 				if cell == player.cell or _has_goblin(cell) or cell in board.dragon_cells:
 					return
+	var opened_any := false
 	for chain in chains:
 		var cells: Array[Vector2i] = []
 		cells.assign(chain)
-		board.set_door_state(cells, cells[0] not in board.open_doors)
+		var opening := cells[0] not in board.open_doors
+		board.set_door_state(cells, opening)
+		opened_any = opened_any or opening
+	if opened_any:
+		_run_events("door_opened", button)
 	_advance_turn(false)
 
 
@@ -250,11 +284,23 @@ func _update_inventory() -> void:
 
 func _enter_hideout(hideout: GridHideout) -> void:
 	_hideout_exit = player.cell
+	_hideout_exit_direction = player.cell - hideout.cell
 	active_hideout = hideout
 	hideout.set_occupied(true)
 	player.move_to(hideout.cell)
 	player.hide()
 	_advance_turn(false)
+
+
+func _select_hideout_exit(direction: Vector2i) -> void:
+	if active_hideout == null:
+		return
+	var candidate := active_hideout.cell + direction
+	if not board.is_walkable(candidate):
+		return
+	_hideout_exit_direction = direction
+	_hideout_exit = candidate
+	_update_status()
 
 
 func _exit_hideout() -> void:
@@ -324,10 +370,9 @@ func _update_status() -> void:
 	if caught:
 		state = "Тебя поймали! Нажми %s" % OS.get_keycode_string(KeyBindings.key_for("restart"))
 	elif active_hideout != null:
-		var wait_key := OS.get_keycode_string(KeyBindings.key_for("wait"))
 		if _has_goblin(_hideout_exit):
-			state = "Выход занят · %s — ждать" % wait_key
+			state = "Выход занят · направление — выбрать выход · %s — выйти" % OS.get_keycode_string(KeyBindings.key_for("interact"))
 		else:
-			state = "В укрытии · %s — выйти · %s — ждать" % [OS.get_keycode_string(KeyBindings.key_for("interact")), wait_key]
+			state = "В укрытии · направление — выбрать выход · %s — выйти" % OS.get_keycode_string(KeyBindings.key_for("interact"))
 	var dash_state := "готов" if dash_steps_left == 0 else "шагов: %d" % dash_steps_left
 	status.text = "Ход %d  ·  Рывок: %s  ·  %s" % [turns, dash_state, state]

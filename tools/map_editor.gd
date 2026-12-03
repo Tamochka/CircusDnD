@@ -8,11 +8,12 @@ const LEVEL_SCENES := [
 	{"name": "Тест механик", "path": "res://scenes/levels/test_mechanics.tscn"},
 ]
 const TILE := 24
-const SYMBOLS := [".", "#", "H", "G", "P", "S", "N", "D", "X", "B", "V", "I"]
+const SYMBOLS := [".", "#", "H", "G", "P", "S", "N", "D", "X", "B", "V", "I", "E"]
 const COLORS := [
 	Color("#20212a"), Color("#777985"), Color("#f38bb7"), Color("#edb561"),
 	Color("#bcecff"), Color("#eb4d57"), Color("#bda5ff"), Color("#a9424b"),
-	Color("#735a3c"), Color("#f5c542"), Color("#66c6d6"), Color("#e6e779")
+	Color("#735a3c"), Color("#f5c542"), Color("#66c6d6"), Color("#e6e779"),
+	Color("#79d69b")
 ]
 
 var rows: Array[String] = []
@@ -21,10 +22,12 @@ var dirty := false
 var links: Array[Dictionary] = []
 var vent_links: Array[Dictionary] = []
 var goblin_routes: Array[Dictionary] = []
+var events: Array[Dictionary] = []
 var linking := false
 var linking_vents := false
 var deleting_links := false
 var editing_route := false
+var event_mode := ""
 var route_start := Vector2i(-1, -1)
 var selected_button := Vector2i(-1, -1)
 var current_scene_path := BASE_SCENE_PATH
@@ -41,7 +44,7 @@ func _ready() -> void:
 	%Palette.item_selected.connect(_select)
 	%Save.pressed.connect(_save)
 	%Palette.select(selected)
-	for entry in ["Дракон (2×2)", "Дверь", "Кнопка дверей", "Вентиляция", "Предмет"]:
+	for entry in ["Дракон (2×2)", "Дверь", "Кнопка дверей", "Вентиляция", "Предмет", "Выход"]:
 		%Palette.add_item(entry)
 	var toolbar := %Save.get_parent()
 	level_select = OptionButton.new()
@@ -72,6 +75,14 @@ func _ready() -> void:
 	route_button.text = "Маршрут гоблина"
 	extra_toolbar.add_child(route_button)
 	route_button.pressed.connect(_start_route_editing)
+	var item_event_button := Button.new()
+	item_event_button.text = "Событие предмета"
+	extra_toolbar.add_child(item_event_button)
+	item_event_button.pressed.connect(func(): _start_event_linking("item_picked"))
+	var door_event_button := Button.new()
+	door_event_button.text = "Событие двери"
+	extra_toolbar.add_child(door_event_button)
+	door_event_button.pressed.connect(func(): _start_event_linking("door_opened"))
 	_load_level(current_level_index)
 	_status("Выбери объект и рисуй мышью. Правая кнопка стирает.")
 
@@ -96,6 +107,7 @@ func _load_level(index: int) -> void:
 	rows.assign(board.layout.strip_edges().split("\n", false))
 	links.assign(board.button_links.duplicate(true))
 	goblin_routes.assign(board.goblin_routes.duplicate(true))
+	events.assign(board.events.duplicate(true))
 	vent_links.clear()
 	if board.vent_links_configured:
 		vent_links.assign(board.vent_links.duplicate(true))
@@ -116,6 +128,7 @@ func _load_level(index: int) -> void:
 	linking_vents = false
 	deleting_links = false
 	editing_route = false
+	event_mode = ""
 	selected_button = Vector2i(-1, -1)
 	canvas.custom_minimum_size = Vector2(rows[0].length() * TILE, rows.size() * TILE)
 	canvas.queue_redraw()
@@ -139,6 +152,13 @@ func _draw_map() -> void:
 	for link in vent_links:
 		canvas.draw_line(Vector2(link.first * TILE) + Vector2.ONE * TILE / 2,
 			Vector2(link.second * TILE) + Vector2.ONE * TILE / 2, Color("#e878ff"), 3)
+	for event in events:
+		var event_color := Color("#ff9f68") if event.get("trigger") == "item_picked" else Color("#ffd166")
+		var source: Vector2i = event.get("source", Vector2i(-1, -1))
+		var target: Vector2i = event.get("target", Vector2i(-1, -1))
+		canvas.draw_line(Vector2(source * TILE) + Vector2.ONE * TILE / 2,
+			Vector2(target * TILE) + Vector2.ONE * TILE / 2, event_color, 3)
+		canvas.draw_circle(Vector2(target * TILE) + Vector2.ONE * TILE / 2, 5, event_color)
 	for route in goblin_routes:
 		var previous: Vector2i = route.start
 		for point in route.points:
@@ -164,6 +184,10 @@ func _map_input(event: InputEvent) -> void:
 		return
 	var cell := Vector2i(event.position / TILE)
 	if cell.y < 0 or cell.y >= rows.size() or cell.x < 0 or cell.x >= rows[0].length():
+		return
+	if not event_mode.is_empty():
+		if event is InputEventMouseButton and event.pressed:
+			_edit_event(cell, erase)
 		return
 	if editing_route:
 		if event is InputEventMouseButton and event.pressed:
@@ -228,6 +252,7 @@ func _map_input(event: InputEvent) -> void:
 	links = links.filter(func(link): return link.button != cell and link.door != cell)
 	vent_links = vent_links.filter(func(link): return link.first != cell and link.second != cell)
 	goblin_routes = goblin_routes.filter(func(route): return route.start != cell and cell not in route.points)
+	events = events.filter(func(event): return event.source != cell and event.target != cell)
 	if value in ["P", "N", "D"]:
 		for y in range(rows.size()):
 			rows[y] = rows[y].replace(value, ".")
@@ -243,6 +268,7 @@ func _select(index: int) -> void:
 	linking_vents = false
 	deleting_links = false
 	editing_route = false
+	event_mode = ""
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
 
@@ -252,6 +278,7 @@ func _start_linking() -> void:
 	linking_vents = false
 	deleting_links = false
 	editing_route = false
+	event_mode = ""
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
 	_status("Режим связи: нажми кнопку, затем дверь. ПКМ на кнопке удаляет связь." if linking else "Режим рисования.")
@@ -262,6 +289,7 @@ func _start_vent_linking() -> void:
 	linking = false
 	deleting_links = false
 	editing_route = false
+	event_mode = ""
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
 	_status("Нажми две вентиляции для связи. ПКМ удаляет связь." if linking_vents else "Режим рисования.")
@@ -272,6 +300,7 @@ func _start_deleting_links() -> void:
 	linking = false
 	linking_vents = false
 	editing_route = false
+	event_mode = ""
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
 	_status("Нажми на линию связи, чтобы удалить её." if deleting_links else "Режим рисования.")
@@ -282,10 +311,48 @@ func _start_route_editing() -> void:
 	linking = false
 	linking_vents = false
 	deleting_links = false
+	event_mode = ""
 	route_start = Vector2i(-1, -1)
 	selected_button = route_start
 	canvas.queue_redraw()
 	_status("Выбери гоблина, затем точки маршрута. ПКМ удаляет маршрут." if editing_route else "Режим рисования.")
+
+
+func _start_event_linking(trigger: String) -> void:
+	event_mode = "item_picked" if trigger == "item_picked" else "door_opened"
+	linking = false
+	linking_vents = false
+	deleting_links = false
+	editing_route = false
+	selected_button = Vector2i(-1, -1)
+	canvas.queue_redraw()
+	var source_name := "предмет" if event_mode == "item_picked" else "кнопку"
+	_status("Выбери %s, затем клетку появления или дверь." % source_name)
+
+
+func _edit_event(cell: Vector2i, erase: bool) -> void:
+	if erase:
+		events = events.filter(func(event): return event.source != cell and event.target != cell)
+		selected_button = Vector2i(-1, -1)
+		dirty = true
+		_status("Событие удалено.")
+	elif selected_button == Vector2i(-1, -1):
+		var source_symbol := "I" if event_mode == "item_picked" else "B"
+		if rows[cell.y][cell.x] == source_symbol:
+			selected_button = cell
+			_status("Теперь выбери клетку появления или дверь.")
+	elif rows[cell.y][cell.x] in [".", "I", "X"] and cell != selected_button:
+		var action := "open_doors" if rows[cell.y][cell.x] == "X" else "spawn_item"
+		events.append({
+			"trigger": event_mode,
+			"source": selected_button,
+			"target": cell,
+			"action": action,
+		})
+		selected_button = Vector2i(-1, -1)
+		dirty = true
+		_status("Событие создано. Можно выбрать следующую пару.")
+	canvas.queue_redraw()
 
 
 func _edit_route(cell: Vector2i, erase: bool) -> void:
@@ -319,6 +386,7 @@ func _delete_link_at(point: Vector2) -> void:
 	var best_distance := 9.0
 	var best_index := -1
 	var is_vent := false
+	var is_event := false
 	for index in range(links.size()):
 		var link := links[index]
 		var start := Vector2(link.button * TILE) + Vector2.ONE * TILE / 2
@@ -328,6 +396,7 @@ func _delete_link_at(point: Vector2) -> void:
 			best_distance = distance
 			best_index = index
 			is_vent = false
+			is_event = false
 	for index in range(vent_links.size()):
 		var link := vent_links[index]
 		var start := Vector2(link.first * TILE) + Vector2.ONE * TILE / 2
@@ -337,10 +406,22 @@ func _delete_link_at(point: Vector2) -> void:
 			best_distance = distance
 			best_index = index
 			is_vent = true
+			is_event = false
+	for index in range(events.size()):
+		var event := events[index]
+		var start := Vector2(event.source * TILE) + Vector2.ONE * TILE / 2
+		var end := Vector2(event.target * TILE) + Vector2.ONE * TILE / 2
+		var distance := point.distance_to(Geometry2D.get_closest_point_to_segment(point, start, end))
+		if distance < best_distance:
+			best_distance = distance
+			best_index = index
+			is_event = true
 	if best_index == -1:
 		_status("Рядом нет линии связи.")
 		return
-	if is_vent:
+	if is_event:
+		events.remove_at(best_index)
+	elif is_vent:
 		vent_links.remove_at(best_index)
 	else:
 		links.remove_at(best_index)
@@ -373,6 +454,7 @@ func _save() -> void:
 	scene.get_node("Board").vent_links = vent_links.duplicate(true)
 	scene.get_node("Board").vent_links_configured = true
 	scene.get_node("Board").goblin_routes = goblin_routes.duplicate(true)
+	scene.get_node("Board").events = events.duplicate(true)
 	var output := PackedScene.new()
 	var result := output.pack(scene)
 	scene.free()
