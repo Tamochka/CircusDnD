@@ -57,7 +57,10 @@ func place_at(destination: Vector2i) -> void:
 	super.place_at(destination)
 	_home_cell = destination
 	_patrol_target = UNKNOWN_CELL
-	_route_index = 0
+	# The next patrol target must be the first waypoint. The map editor may
+	# include the goblin's start cell in the route, while hand-authored scenes
+	# usually do not, so begin before index 0 and let the picker advance once.
+	_route_index = -1
 	_pause_turns = 0
 	_search_turns_left = 0
 	_scan_index = 0
