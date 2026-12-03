@@ -21,8 +21,16 @@ var _hideout_exit: Vector2i
 func _ready() -> void:
 	player.place_at(board.player_start)
 	goblins.assign($Goblins.get_children())
-	assert(goblins.size() == board.goblin_starts.size(), "Each goblin needs one G cell")
+	while goblins.size() < board.goblin_starts.size():
+		var added := goblins[0].duplicate() as GridGoblin
+		$Goblins.add_child(added)
+		goblins.append(added)
+	while goblins.size() > board.goblin_starts.size():
+		var removed := goblins.pop_back() as GridGoblin
+		removed.queue_free()
 	for index in range(goblins.size()):
+		if index >= 3 or not goblins[index].patrol_zone.has_point(board.goblin_starts[index]):
+			goblins[index].patrol_zone = board.bounds
 		goblins[index].place_at(board.goblin_starts[index])
 		goblins[index].prepare(board)
 	for cell in board.hideout_cells:

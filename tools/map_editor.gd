@@ -1,0 +1,102 @@
+extends Control
+
+const SCENE_PATH := "res://scenes/playground.tscn"
+const TILE := 24
+const SYMBOLS := [".", "#", "H", "G", "P", "S", "N"]
+const COLORS := [
+	Color("#20212a"), Color("#777985"), Color("#f38bb7"), Color("#edb561"),
+	Color("#bcecff"), Color("#eb4d57"), Color("#bda5ff")
+]
+
+var rows: Array[String] = []
+var selected := 1
+var dirty := false
+
+@onready var canvas: Control = %Canvas
+@onready var status: Label = %Status
+
+
+func _ready() -> void:
+	var packed := load(SCENE_PATH) as PackedScene
+	var scene := packed.instantiate()
+	rows.assign(scene.get_node("Board").layout.strip_edges().split("\n", false))
+	scene.free()
+	canvas.custom_minimum_size = Vector2(rows[0].length() * TILE, rows.size() * TILE)
+	canvas.draw.connect(_draw_map)
+	canvas.gui_input.connect(_map_input)
+	%Palette.item_selected.connect(_select)
+	%Save.pressed.connect(_save)
+	%Palette.select(selected)
+	_status("Выбери объект и рисуй мышью. Правая кнопка стирает.")
+
+
+func _draw_map() -> void:
+	var font := ThemeDB.fallback_font
+	for y in range(rows.size()):
+		for x in range(rows[y].length()):
+			var symbol := rows[y][x]
+			var index := SYMBOLS.find(symbol)
+			var rect := Rect2(x * TILE, y * TILE, TILE, TILE)
+			canvas.draw_rect(rect, COLORS[index] if index >= 0 else Color.MAGENTA)
+			canvas.draw_rect(rect, Color("#444653"), false)
+			if symbol != "." and symbol != "#":
+				canvas.draw_string(font, rect.position + Vector2(6, 18), symbol,
+					HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.BLACK)
+
+
+func _map_input(event: InputEvent) -> void:
+	var draw := false
+	var erase := false
+	if event is InputEventMouseButton:
+		draw = event.pressed and event.button_index == MOUSE_BUTTON_LEFT
+		erase = event.pressed and event.button_index == MOUSE_BUTTON_RIGHT
+	elif event is InputEventMouseMotion:
+		draw = event.button_mask & MOUSE_BUTTON_MASK_LEFT
+		erase = event.button_mask & MOUSE_BUTTON_MASK_RIGHT
+	if not draw and not erase:
+		return
+	var cell := Vector2i(event.position / TILE)
+	if cell.y < 0 or cell.y >= rows.size() or cell.x < 0 or cell.x >= rows[0].length():
+		return
+	var value: String = "." if erase else SYMBOLS[selected]
+	if cell.x == 0 or cell.y == 0 or cell.x == rows[0].length() - 1 or cell.y == rows.size() - 1:
+		_status("Край карты оставляем закрытым стенами.")
+		return
+	if rows[cell.y][cell.x] == value:
+		return
+	if value in ["P", "S", "N"]:
+		for y in range(rows.size()):
+			rows[y] = rows[y].replace(value, ".")
+	rows[cell.y] = rows[cell.y].substr(0, cell.x) + value + rows[cell.y].substr(cell.x + 1)
+	dirty = true
+	canvas.queue_redraw()
+	_status("Есть несохранённые изменения.")
+
+
+func _select(index: int) -> void:
+	selected = index
+
+
+func _save() -> void:
+	var map := "\n".join(rows)
+	for symbol in ["P", "S", "N"]:
+		if map.count(symbol) != 1:
+			_status("Нужен ровно один объект: " + symbol)
+			return
+	var packed := ResourceLoader.load(SCENE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+	var scene := packed.instantiate(PackedScene.GEN_EDIT_STATE_MAIN)
+	scene.get_node("Board").layout = map
+	var output := PackedScene.new()
+	var result := output.pack(scene)
+	scene.free()
+	if result == OK:
+		result = ResourceSaver.save(output, SCENE_PATH)
+	if result != OK:
+		_status("Ошибка сохранения: %s" % error_string(result))
+		return
+	dirty = false
+	_status("Сохранено. Запусти основную сцену через F5.")
+
+
+func _status(message: String) -> void:
+	status.text = message
