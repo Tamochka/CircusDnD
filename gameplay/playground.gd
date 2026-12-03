@@ -9,6 +9,9 @@ var goblins: Array[GridGoblin] = []
 var hideouts: Dictionary[Vector2i, GridHideout] = {}
 var switches: Dictionary[Vector2i, ColorSwitch] = {}
 var active_hideout: GridHideout
+var dragon: GridDragon
+var inventory: Array[String] = []
+var inventory_label: Label
 
 var _hideout_exit: Vector2i
 
@@ -49,6 +52,17 @@ func _ready() -> void:
 		item.position = GridBoard.center_of(board.switch_cells[index])
 		switches[board.switch_cells[index]] = item
 	switch.visible = not switches.is_empty()
+	if board.dragon_start != Vector2i(-1, -1):
+		dragon = GridDragon.new()
+		add_child(dragon)
+		dragon.place_at(board.dragon_start, board)
+	inventory_label = Label.new()
+	inventory_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	inventory_label.position = Vector2(-380, 12)
+	inventory_label.size = Vector2(360, 40)
+	inventory_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hud.add_child(inventory_label)
+	_update_inventory()
 	npc.position = GridBoard.center_of(board.npc_cell)
 	camera.start_at(player.position, Vector2(board.bounds.size) * GridBoard.TILE_SIZE)
 	dialogue.visibility_changed.connect(_update_hud_visibility)
@@ -142,8 +156,46 @@ func _try_interact() -> void:
 	elif switches.has(target):
 		switches[target].interact()
 		_advance_turn(false)
+	elif target in board.buttons:
+		_toggle_doors()
+	elif target in board.items:
+		board.items.erase(target)
+		inventory.append("Пазл %d" % (inventory.size() + 1))
+		board.queue_redraw()
+		_update_inventory()
+		_advance_turn(false)
+	elif target in board.vents or player.cell in board.vents:
+		_use_vent(target if target in board.vents else player.cell)
 	elif target == board.npc_cell:
 		npc.interact(dialogue)
+
+
+func _use_vent(source: Vector2i) -> void:
+	var index := board.vents.find(source)
+	var other := index + 1 if index % 2 == 0 else index - 1
+	if other < 0 or other >= board.vents.size():
+		return
+	var destination := board.vents[other]
+	if _has_goblin(destination):
+		_catch_player()
+		return
+	if not board.is_walkable(destination):
+		return
+	player.move_to(destination)
+	_advance_turn(true)
+
+
+func _toggle_doors() -> void:
+	if board.door_open:
+		for cell in board.doors:
+			if cell == player.cell or _has_goblin(cell) or cell in board.dragon_cells:
+				return
+	board.set_door_state(not board.door_open)
+	_advance_turn(false)
+
+
+func _update_inventory() -> void:
+	inventory_label.text = "Инвентарь: " + (", ".join(inventory) if not inventory.is_empty() else "пусто")
 
 
 func _enter_hideout(hideout: GridHideout) -> void:
@@ -180,6 +232,8 @@ func _advance_turn(player_moved := true) -> void:
 	for goblin in goblins:
 		occupied.append(goblin.cell)
 	var player_hidden := active_hideout != null
+	if dragon != null:
+		dragon.take_turn(board, player.cell, player_hidden, goblins)
 	if not player_hidden and _touches_goblin(player.cell):
 		_catch_player()
 		camera.follow(player.position)

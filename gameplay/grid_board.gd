@@ -5,6 +5,7 @@ const TILE_SIZE := 32
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 
 @export_multiline var layout: String
+@export var item_texture: Texture2D
 
 var bounds: Rect2i
 var player_start: Vector2i
@@ -12,6 +13,13 @@ var goblin_starts: Array[Vector2i] = []
 var hideout_cells: Array[Vector2i] = []
 var switch_cells: Array[Vector2i] = []
 var npc_cell: Vector2i
+var doors: Array[Vector2i] = []
+var buttons: Array[Vector2i] = []
+var vents: Array[Vector2i] = []
+var items: Array[Vector2i] = []
+var dragon_start := Vector2i(-1, -1)
+var door_open := false
+var dragon_cells: Array[Vector2i] = []
 
 var _rows: PackedStringArray
 var _paths := AStarGrid2D.new()
@@ -44,6 +52,18 @@ func _ready() -> void:
 				"N":
 					npc_cell = cell
 					_paths.set_point_solid(cell)
+				"D":
+					dragon_start = cell
+				"X":
+					doors.append(cell)
+					_paths.set_point_solid(cell)
+				"B":
+					buttons.append(cell)
+					_paths.set_point_solid(cell)
+				"V":
+					vents.append(cell)
+				"I":
+					items.append(cell)
 	queue_redraw()
 
 
@@ -52,11 +72,26 @@ static func center_of(cell: Vector2i) -> Vector2:
 
 
 func is_wall(cell: Vector2i) -> bool:
-	return not bounds.has_point(cell) or _rows[cell.y][cell.x] == "#"
+	return not bounds.has_point(cell) or _rows[cell.y][cell.x] == "#" or (cell in doors and not door_open)
 
 
 func is_walkable(cell: Vector2i) -> bool:
 	return bounds.has_point(cell) and not _paths.is_point_solid(cell)
+
+
+func set_door_state(open: bool) -> void:
+	door_open = open
+	for cell in doors:
+		_paths.set_point_solid(cell, not open)
+	queue_redraw()
+
+
+func set_dragon_cells(cells: Array[Vector2i]) -> void:
+	for cell in dragon_cells:
+		_paths.set_point_solid(cell, false)
+	dragon_cells = cells
+	for cell in dragon_cells:
+		_paths.set_point_solid(cell, true)
 
 
 func set_occupied_cells(cells: Array[Vector2i]) -> void:
@@ -123,3 +158,18 @@ func _draw() -> void:
 			var tile_color := Color("#292b35") if is_wall(Vector2i(x, y)) else Color("#15161d")
 			draw_rect(tile, tile_color)
 			draw_rect(tile, Color("#383943"), false)
+			var cell := Vector2i(x, y)
+			if cell in doors:
+				if door_open:
+					draw_rect(tile.grow(-3), Color("#8b795b"), false, 2.0)
+				else:
+					draw_rect(tile.grow(-3), Color("#735a3c"))
+			elif cell in buttons:
+				draw_rect(tile.grow(-8), Color("#f5c542"))
+			elif cell in vents:
+				draw_rect(tile.grow(-5), Color("#66c6d6"), false, 3.0)
+			elif cell in items:
+				if item_texture:
+					draw_texture_rect(item_texture, tile.grow(-3), false)
+				else:
+					draw_circle(tile.get_center(), 8, Color("#e6e779"))

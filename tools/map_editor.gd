@@ -2,10 +2,11 @@ extends Control
 
 const SCENE_PATH := "res://scenes/playground.tscn"
 const TILE := 24
-const SYMBOLS := [".", "#", "H", "G", "P", "S", "N"]
+const SYMBOLS := [".", "#", "H", "G", "P", "S", "N", "D", "X", "B", "V", "I"]
 const COLORS := [
 	Color("#20212a"), Color("#777985"), Color("#f38bb7"), Color("#edb561"),
-	Color("#bcecff"), Color("#eb4d57"), Color("#bda5ff")
+	Color("#bcecff"), Color("#eb4d57"), Color("#bda5ff"), Color("#a9424b"),
+	Color("#735a3c"), Color("#f5c542"), Color("#66c6d6"), Color("#e6e779")
 ]
 
 var rows: Array[String] = []
@@ -27,6 +28,8 @@ func _ready() -> void:
 	%Palette.item_selected.connect(_select)
 	%Save.pressed.connect(_save)
 	%Palette.select(selected)
+	for entry in ["Дракон (2×2)", "Дверь", "Кнопка дверей", "Вентиляция", "Предмет"]:
+		%Palette.add_item(entry)
 	_status("Выбери объект и рисуй мышью. Правая кнопка стирает.")
 
 
@@ -64,7 +67,7 @@ func _map_input(event: InputEvent) -> void:
 		return
 	if rows[cell.y][cell.x] == value:
 		return
-	if value in ["P", "N"]:
+	if value in ["P", "N", "D"]:
 		for y in range(rows.size()):
 			rows[y] = rows[y].replace(value, ".")
 	rows[cell.y] = rows[cell.y].substr(0, cell.x) + value + rows[cell.y].substr(cell.x + 1)
@@ -83,6 +86,19 @@ func _save() -> void:
 		if map.count(symbol) != 1:
 			_status("Нужен ровно один объект: " + symbol)
 			return
+	if map.count("V") % 2 != 0:
+		_status("Вентиляции должны быть парами.")
+		return
+	for y in range(rows.size()):
+		for x in range(rows[y].length()):
+			if rows[y][x] == "D":
+				if y + 1 >= rows.size() or x + 1 >= rows[y].length():
+					_status("Дракону нужно свободное место 2×2.")
+					return
+				for offset in [Vector2i.RIGHT, Vector2i.DOWN, Vector2i.ONE]:
+					if rows[y + offset.y][x + offset.x] != ".":
+						_status("Дракону нужно свободное место 2×2.")
+						return
 	var packed := ResourceLoader.load(SCENE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
 	var scene := packed.instantiate(PackedScene.GEN_EDIT_STATE_MAIN)
 	scene.get_node("Board").layout = map
