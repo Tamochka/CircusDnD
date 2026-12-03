@@ -35,13 +35,19 @@ var _occupied_cells: Array[Vector2i] = []
 
 
 func _ready() -> void:
-	_rows = layout.strip_edges().split("\n", false)
+	_rows = layout.replace("\r\n", "\n").strip_edges().split("\n", false)
+	if _rows.is_empty() or _rows[0].is_empty():
+		_fail_layout("Grid layout must contain at least one non-empty row.")
+		return
+	for row in _rows:
+		if row.length() != _rows[0].length():
+			_fail_layout("Grid rows must have the same width.")
+			return
 	bounds = Rect2i(Vector2i.ZERO, Vector2i(_rows[0].length(), _rows.size()))
 	_paths.region = bounds
 	_paths.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
 	_paths.update()
 	for y in range(bounds.size.y):
-		assert(_rows[y].length() == bounds.size.x, "Grid rows must have the same width.")
 		for x in range(bounds.size.x):
 			var cell := Vector2i(x, y)
 			match _rows[y][x]:
@@ -75,6 +81,12 @@ func _ready() -> void:
 				"I":
 					items.append(cell)
 	queue_redraw()
+
+
+func _fail_layout(message: String) -> void:
+	push_error(message)
+	_rows = PackedStringArray()
+	bounds = Rect2i()
 
 
 static func center_of(cell: Vector2i) -> Vector2:

@@ -36,7 +36,12 @@ func _ready() -> void:
 	player.place_at(board.player_start)
 	goblins.assign($Goblins.get_children())
 	while goblins.size() < board.goblin_starts.size():
-		var added := goblins[0].duplicate() as GridGoblin
+		var added: GridGoblin
+		if goblins.is_empty():
+			# A map may define goblins without carrying a template node in its scene.
+			added = GridGoblin.new()
+		else:
+			added = goblins[0].duplicate() as GridGoblin
 		$Goblins.add_child(added)
 		goblins.append(added)
 	while goblins.size() > board.goblin_starts.size():

@@ -43,6 +43,8 @@ func _make_goblin(board: GridBoard, at: Vector2i, facing: Vector2i) -> GridGobli
 	goblin.hearing_range = 2
 	goblin.search_turns = 3
 	goblin.patrol_pause_turns = 0
+	# Keep path assertions deterministic; random chase behaviour is tested in-game.
+	goblin.random_chase_chance = 0.0
 	goblin.patrol_zone = Rect2i(Vector2i.ZERO, board.bounds.size)
 	add_child(goblin)
 	goblin.place_at(at)
