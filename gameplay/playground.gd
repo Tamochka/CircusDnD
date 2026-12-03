@@ -191,20 +191,27 @@ func _use_vent(source: Vector2i) -> void:
 
 
 func _toggle_doors(button: Vector2i) -> void:
-	var target := Vector2i(-1, -1)
+	var chains: Array[Array] = []
+	var seen: Array[Vector2i] = []
 	for link in board.button_links:
 		if link.get("button") == button:
-			target = link.get("door", target)
-			break
-	var chain := board.door_chain(target)
-	if chain.is_empty():
+			var target: Vector2i = link.get("door", Vector2i(-1, -1))
+			if target not in seen:
+				var chain := board.door_chain(target)
+				if not chain.is_empty():
+					chains.append(chain)
+					seen.append_array(chain)
+	if chains.is_empty():
 		return
-	var opening := target not in board.open_doors
-	if not opening:
-		for cell in chain:
-			if cell == player.cell or _has_goblin(cell) or cell in board.dragon_cells:
-				return
-	board.set_door_state(chain, opening)
+	for chain in chains:
+		if chain[0] in board.open_doors:
+			for cell in chain:
+				if cell == player.cell or _has_goblin(cell) or cell in board.dragon_cells:
+					return
+	for chain in chains:
+		var cells: Array[Vector2i] = []
+		cells.assign(chain)
+		board.set_door_state(cells, cells[0] not in board.open_doors)
 	_advance_turn(false)
 
 

@@ -16,6 +16,7 @@ var links: Array[Dictionary] = []
 var vent_links: Array[Dictionary] = []
 var linking := false
 var linking_vents := false
+var deleting_links := false
 var selected_button := Vector2i(-1, -1)
 
 @onready var canvas: Control = %Canvas
@@ -47,6 +48,9 @@ func _ready() -> void:
 	%Palette.select(selected)
 	for entry in ["Дракон (2×2)", "Дверь", "Кнопка дверей", "Вентиляция", "Предмет"]:
 		%Palette.add_item(entry)
+	var toolbar := %Save.get_parent()
+	status.reparent(toolbar.get_parent())
+	toolbar.get_parent().move_child(status, 1)
 	var link_button := Button.new()
 	link_button.text = "Связать кнопку и дверь"
 	%Save.get_parent().add_child(link_button)
@@ -55,6 +59,10 @@ func _ready() -> void:
 	vent_link_button.text = "Связать вентиляции"
 	%Save.get_parent().add_child(vent_link_button)
 	vent_link_button.pressed.connect(_start_vent_linking)
+	var delete_link_button := Button.new()
+	delete_link_button.text = "Удалить связь"
+	%Save.get_parent().add_child(delete_link_button)
+	delete_link_button.pressed.connect(_start_deleting_links)
 	_status("Выбери объект и рисуй мышью. Правая кнопка стирает.")
 
 
@@ -94,6 +102,10 @@ func _map_input(event: InputEvent) -> void:
 	var cell := Vector2i(event.position / TILE)
 	if cell.y < 0 or cell.y >= rows.size() or cell.x < 0 or cell.x >= rows[0].length():
 		return
+	if deleting_links:
+		if event is InputEventMouseButton and event.pressed and draw:
+			_delete_link_at(event.position)
+		return
 	if linking:
 		if not event is InputEventMouseButton or not event.pressed:
 			return
@@ -109,11 +121,14 @@ func _map_input(event: InputEvent) -> void:
 				selected_button = cell
 				_status("Теперь нажми на дверь.")
 		elif rows[cell.y][cell.x] == "X":
-			links = links.filter(func(link): return link.button != selected_button)
-			links.append({"button": selected_button, "door": cell})
-			selected_button = Vector2i(-1, -1)
+			var new_link := {"button": selected_button, "door": cell}
+			if not links.has(new_link):
+				links.append(new_link)
 			dirty = true
-			_status("Связь создана. Выбери следующую кнопку.")
+			_status("Связь создана. Выбери ещё дверь или другую кнопку.")
+		elif rows[cell.y][cell.x] == "B":
+			selected_button = cell
+			_status("Теперь нажми на дверь.")
 		canvas.queue_redraw()
 		return
 	if linking_vents:
@@ -158,6 +173,7 @@ func _select(index: int) -> void:
 	selected = index
 	linking = false
 	linking_vents = false
+	deleting_links = false
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
 
@@ -165,6 +181,7 @@ func _select(index: int) -> void:
 func _start_linking() -> void:
 	linking = not linking
 	linking_vents = false
+	deleting_links = false
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
 	_status("Режим связи: нажми кнопку, затем дверь. ПКМ на кнопке удаляет связь." if linking else "Режим рисования.")
@@ -173,9 +190,53 @@ func _start_linking() -> void:
 func _start_vent_linking() -> void:
 	linking_vents = not linking_vents
 	linking = false
+	deleting_links = false
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
 	_status("Нажми две вентиляции для связи. ПКМ удаляет связь." if linking_vents else "Режим рисования.")
+
+
+func _start_deleting_links() -> void:
+	deleting_links = not deleting_links
+	linking = false
+	linking_vents = false
+	selected_button = Vector2i(-1, -1)
+	canvas.queue_redraw()
+	_status("Нажми на линию связи, чтобы удалить её." if deleting_links else "Режим рисования.")
+
+
+func _delete_link_at(point: Vector2) -> void:
+	var best_distance := 9.0
+	var best_index := -1
+	var is_vent := false
+	for index in range(links.size()):
+		var link := links[index]
+		var start := Vector2(link.button * TILE) + Vector2.ONE * TILE / 2
+		var end := Vector2(link.door * TILE) + Vector2.ONE * TILE / 2
+		var distance := point.distance_to(Geometry2D.get_closest_point_to_segment(point, start, end))
+		if distance < best_distance:
+			best_distance = distance
+			best_index = index
+			is_vent = false
+	for index in range(vent_links.size()):
+		var link := vent_links[index]
+		var start := Vector2(link.first * TILE) + Vector2.ONE * TILE / 2
+		var end := Vector2(link.second * TILE) + Vector2.ONE * TILE / 2
+		var distance := point.distance_to(Geometry2D.get_closest_point_to_segment(point, start, end))
+		if distance < best_distance:
+			best_distance = distance
+			best_index = index
+			is_vent = true
+	if best_index == -1:
+		_status("Рядом нет линии связи.")
+		return
+	if is_vent:
+		vent_links.remove_at(best_index)
+	else:
+		links.remove_at(best_index)
+	dirty = true
+	canvas.queue_redraw()
+	_status("Связь удалена. Сохрани карту.")
 
 
 func _save() -> void:
