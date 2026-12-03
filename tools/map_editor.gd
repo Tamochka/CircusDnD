@@ -14,9 +14,12 @@ var selected := 1
 var dirty := false
 var links: Array[Dictionary] = []
 var vent_links: Array[Dictionary] = []
+var goblin_routes: Array[Dictionary] = []
 var linking := false
 var linking_vents := false
 var deleting_links := false
+var editing_route := false
+var route_start := Vector2i(-1, -1)
 var selected_button := Vector2i(-1, -1)
 
 @onready var canvas: Control = %Canvas
@@ -29,6 +32,7 @@ func _ready() -> void:
 	rows.assign(scene.get_node("Board").layout.strip_edges().split("\n", false))
 	links.assign(scene.get_node("Board").button_links.duplicate(true))
 	var board: GridBoard = scene.get_node("Board")
+	goblin_routes.assign(board.goblin_routes.duplicate(true))
 	if board.vent_links_configured:
 		vent_links.assign(board.vent_links.duplicate(true))
 	else:
@@ -50,19 +54,26 @@ func _ready() -> void:
 		%Palette.add_item(entry)
 	var toolbar := %Save.get_parent()
 	status.reparent(toolbar.get_parent())
-	toolbar.get_parent().move_child(status, 1)
+	var extra_toolbar := HBoxContainer.new()
+	toolbar.get_parent().add_child(extra_toolbar)
+	toolbar.get_parent().move_child(extra_toolbar, 1)
+	toolbar.get_parent().move_child(status, 2)
 	var link_button := Button.new()
 	link_button.text = "Связать кнопку и дверь"
 	%Save.get_parent().add_child(link_button)
 	link_button.pressed.connect(_start_linking)
 	var vent_link_button := Button.new()
 	vent_link_button.text = "Связать вентиляции"
-	%Save.get_parent().add_child(vent_link_button)
+	extra_toolbar.add_child(vent_link_button)
 	vent_link_button.pressed.connect(_start_vent_linking)
 	var delete_link_button := Button.new()
 	delete_link_button.text = "Удалить связь"
-	%Save.get_parent().add_child(delete_link_button)
+	extra_toolbar.add_child(delete_link_button)
 	delete_link_button.pressed.connect(_start_deleting_links)
+	var route_button := Button.new()
+	route_button.text = "Маршрут гоблина"
+	extra_toolbar.add_child(route_button)
+	route_button.pressed.connect(_start_route_editing)
 	_status("Выбери объект и рисуй мышью. Правая кнопка стирает.")
 
 
@@ -84,6 +95,14 @@ func _draw_map() -> void:
 	for link in vent_links:
 		canvas.draw_line(Vector2(link.first * TILE) + Vector2.ONE * TILE / 2,
 			Vector2(link.second * TILE) + Vector2.ONE * TILE / 2, Color("#e878ff"), 3)
+	for route in goblin_routes:
+		var previous: Vector2i = route.start
+		for point in route.points:
+			if point != previous:
+				canvas.draw_line(Vector2(previous * TILE) + Vector2.ONE * TILE / 2,
+					Vector2(point * TILE) + Vector2.ONE * TILE / 2, Color("#9bff83"), 2)
+			canvas.draw_circle(Vector2(point * TILE) + Vector2.ONE * TILE / 2, 4, Color("#9bff83"))
+			previous = point
 	if selected_button != Vector2i(-1, -1):
 		canvas.draw_rect(Rect2(Vector2(selected_button * TILE), Vector2.ONE * TILE), Color.WHITE, false, 2)
 
@@ -101,6 +120,10 @@ func _map_input(event: InputEvent) -> void:
 		return
 	var cell := Vector2i(event.position / TILE)
 	if cell.y < 0 or cell.y >= rows.size() or cell.x < 0 or cell.x >= rows[0].length():
+		return
+	if editing_route:
+		if event is InputEventMouseButton and event.pressed:
+			_edit_route(cell, erase)
 		return
 	if deleting_links:
 		if event is InputEventMouseButton and event.pressed and draw:
@@ -160,6 +183,7 @@ func _map_input(event: InputEvent) -> void:
 		return
 	links = links.filter(func(link): return link.button != cell and link.door != cell)
 	vent_links = vent_links.filter(func(link): return link.first != cell and link.second != cell)
+	goblin_routes = goblin_routes.filter(func(route): return route.start != cell and cell not in route.points)
 	if value in ["P", "N", "D"]:
 		for y in range(rows.size()):
 			rows[y] = rows[y].replace(value, ".")
@@ -174,6 +198,7 @@ func _select(index: int) -> void:
 	linking = false
 	linking_vents = false
 	deleting_links = false
+	editing_route = false
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
 
@@ -182,6 +207,7 @@ func _start_linking() -> void:
 	linking = not linking
 	linking_vents = false
 	deleting_links = false
+	editing_route = false
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
 	_status("Режим связи: нажми кнопку, затем дверь. ПКМ на кнопке удаляет связь." if linking else "Режим рисования.")
@@ -191,6 +217,7 @@ func _start_vent_linking() -> void:
 	linking_vents = not linking_vents
 	linking = false
 	deleting_links = false
+	editing_route = false
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
 	_status("Нажми две вентиляции для связи. ПКМ удаляет связь." if linking_vents else "Режим рисования.")
@@ -200,9 +227,48 @@ func _start_deleting_links() -> void:
 	deleting_links = not deleting_links
 	linking = false
 	linking_vents = false
+	editing_route = false
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
 	_status("Нажми на линию связи, чтобы удалить её." if deleting_links else "Режим рисования.")
+
+
+func _start_route_editing() -> void:
+	editing_route = not editing_route
+	linking = false
+	linking_vents = false
+	deleting_links = false
+	route_start = Vector2i(-1, -1)
+	selected_button = route_start
+	canvas.queue_redraw()
+	_status("Выбери гоблина, затем точки маршрута. ПКМ удаляет маршрут." if editing_route else "Режим рисования.")
+
+
+func _edit_route(cell: Vector2i, erase: bool) -> void:
+	if erase:
+		if rows[cell.y][cell.x] == "G":
+			goblin_routes = goblin_routes.filter(func(route): return route.start != cell)
+			if route_start == cell:
+				route_start = Vector2i(-1, -1)
+				selected_button = route_start
+			dirty = true
+			_status("Маршрут удалён: гоблин будет блуждать.")
+	elif rows[cell.y][cell.x] == "G":
+		route_start = cell
+		selected_button = cell
+		_status("Нажимай на клетки по порядку. Гоблин вернётся к началу.")
+	elif route_start != Vector2i(-1, -1) and rows[cell.y][cell.x] in [".", "V", "I"]:
+		var found := false
+		for route in goblin_routes:
+			if route.start == route_start:
+				route.points.append(cell)
+				found = true
+				break
+		if not found:
+			goblin_routes.append({"start": route_start, "points": [route_start, cell]})
+		dirty = true
+		_status("Точка добавлена. Ещё точка или другой гоблин; ПКМ по гоблину сбрасывает маршрут.")
+	canvas.queue_redraw()
 
 
 func _delete_link_at(point: Vector2) -> void:
@@ -261,6 +327,7 @@ func _save() -> void:
 	scene.get_node("Board").button_links = links.duplicate(true)
 	scene.get_node("Board").vent_links = vent_links.duplicate(true)
 	scene.get_node("Board").vent_links_configured = true
+	scene.get_node("Board").goblin_routes = goblin_routes.duplicate(true)
 	var output := PackedScene.new()
 	var result := output.pack(scene)
 	scene.free()

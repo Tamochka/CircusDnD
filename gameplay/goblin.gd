@@ -319,6 +319,7 @@ func _pick_patrol_target(board: GridBoard) -> Vector2i:
 			var waypoint := patrol_route[_route_index]
 			if waypoint != cell and board.is_walkable(waypoint):
 				return waypoint
+		return UNKNOWN_CELL
 
 	var area := patrol_zone
 	if area.size.x <= 0 or area.size.y <= 0:
@@ -359,7 +360,7 @@ func _draw() -> void:
 	elif state == State.INVESTIGATE or state == State.SEARCH:
 		draw_rect(BODY_RECT.grow(1), Color("#ffd166"), false, 2.0)
 
-	if state == State.PATROL and next_patrol_cell != cell:
+	if state == State.PATROL and patrol_route.is_empty() and next_patrol_cell != cell:
 		var forward := Vector2(next_patrol_cell - cell)
 		var side := forward.orthogonal()
 		var arrow := PackedVector2Array([
