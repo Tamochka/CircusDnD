@@ -10,6 +10,7 @@ var bounds: Rect2i
 var player_start: Vector2i
 var goblin_start: Vector2i
 var switch_cell: Vector2i
+var npc_cell: Vector2i
 
 var _rows: PackedStringArray
 var _paths := AStarGrid2D.new()
@@ -35,6 +36,9 @@ func _ready() -> void:
 				"S":
 					switch_cell = cell
 					_paths.set_point_solid(cell)
+				"N":
+					npc_cell = cell
+					_paths.set_point_solid(cell)
 	queue_redraw()
 
 
@@ -48,6 +52,21 @@ func is_wall(cell: Vector2i) -> bool:
 
 func is_walkable(cell: Vector2i) -> bool:
 	return bounds.has_point(cell) and not _paths.is_point_solid(cell)
+
+
+func has_clear_sight(from: Vector2i, to: Vector2i) -> bool:
+	var offset := to - from
+	var steps := maxi(absi(offset.x), absi(offset.y))
+	var previous := from
+	for step in range(1, steps + 1):
+		var point := from + Vector2i((Vector2(offset) * (float(step) / steps)).round())
+		if is_wall(point):
+			return false
+		if point.x != previous.x and point.y != previous.y:
+			if is_wall(Vector2i(point.x, previous.y)) and is_wall(Vector2i(previous.x, point.y)):
+				return false
+		previous = point
+	return not is_wall(to)
 
 
 func next_step(from: Vector2i, to: Vector2i) -> Vector2i:

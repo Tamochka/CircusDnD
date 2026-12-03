@@ -7,22 +7,25 @@ var caught := false
 @onready var player: GridActor = $Player
 @onready var goblin: GridGoblin = $Goblin
 @onready var switch: ColorSwitch = $ColorSwitch
+@onready var npc: DialogueNPC = $CardArtist
 @onready var camera := $Camera
 @onready var status: Label = $HUD/Panel/Margin/Rows/Status
+@onready var dialogue: DialoguePanel = $DialogueLayer/DialoguePanel
 
 
 func _ready() -> void:
 	player.place_at(board.player_start)
 	goblin.place_at(board.goblin_start)
 	switch.position = GridBoard.center_of(board.switch_cell)
+	npc.position = GridBoard.center_of(board.npc_cell)
 	camera.start_at(player.position, Vector2(board.bounds.size) * GridBoard.TILE_SIZE)
-	goblin.update_awareness(player.cell, board)
+	goblin.plan_next_turn(player.cell, board)
 	_update_status()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if not key.pressed or key.echo:
+	if not key.pressed or key.echo or dialogue.visible:
 		return
 	if key.physical_keycode == KEY_R:
 		get_tree().reload_current_scene()
@@ -53,9 +56,12 @@ func _try_move(direction: Vector2i) -> void:
 
 
 func _try_interact() -> void:
-	if player.cell + player.facing == board.switch_cell:
+	var target := player.cell + player.facing
+	if target == board.switch_cell:
 		switch.interact()
 		_advance_turn()
+	elif target == board.npc_cell:
+		npc.interact(dialogue)
 
 
 func _advance_turn() -> void:

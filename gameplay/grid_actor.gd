@@ -29,7 +29,3 @@ func move_to(destination: Vector2i) -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(-11, -11, 22, 22), body_color)
-	var forward := Vector2(facing)
-	var side := forward.orthogonal()
-	var arrow := PackedVector2Array([-forward * 4 + side * 5, forward * 5, -forward * 4 - side * 5])
-	draw_polyline(arrow, Color("#111219"), 2.5, true)

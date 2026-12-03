@@ -1,0 +1,75 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://ui/dialogue/dialogue_panel.gd" id="1_dialogue"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dialogue"]
+bg_color = Color(0.075, 0.076, 0.095, 0.985)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.37, 0.36, 0.39, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_paper"]
+bg_color = Color(0.92, 0.89, 0.86, 1)
+
+[node name="DialoguePanel" type="PanelContainer"]
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -488.0
+offset_top = -386.0
+offset_right = 488.0
+offset_bottom = -24.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_dialogue")
+script = ExtResource("1_dialogue")
+
+[node name="Margin" type="MarginContainer" parent="."]
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 16
+
+[node name="Layout" type="HBoxContainer" parent="Margin"]
+theme_override_constants/separation = 24
+
+[node name="PortraitFrame" type="Panel" parent="Margin/Layout"]
+unique_name_in_owner = true
+clip_contents = true
+custom_minimum_size = Vector2(232, 326)
+theme_override_styles/panel = SubResource("StyleBoxFlat_paper")
+
+[node name="Portrait" type="Sprite2D" parent="Margin/Layout/PortraitFrame"]
+unique_name_in_owner = true
+modulate = Color(0.92, 0.89, 0.86, 1)
+
+[node name="Text" type="VBoxContainer" parent="Margin/Layout"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="Speaker" type="Label" parent="Margin/Layout/Text"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(1, 0.77, 0.65, 1)
+theme_override_font_sizes/font_size = 29
+
+[node name="Line" type="Label" parent="Margin/Layout/Text"]
+unique_name_in_owner = true
+size_flags_vertical = 3
+theme_override_font_sizes/font_size = 23
+autowrap_mode = 3
+
+[node name="Next" type="Button" parent="Margin/Layout/Text"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(136, 42)
+size_flags_horizontal = 8
+focus_mode = 0
+theme_override_font_sizes/font_size = 17
