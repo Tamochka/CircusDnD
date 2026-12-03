@@ -179,15 +179,28 @@ func _try_interact() -> void:
 	elif target in board.buttons:
 		_toggle_doors(target)
 	elif target in board.items or player.cell in board.items:
-		board.items.erase(target if target in board.items else player.cell)
-		inventory.append("Пазл %d" % (inventory.size() + 1))
-		board.queue_redraw()
-		_update_inventory()
-		_advance_turn(false)
+		if _collect_item(target if target in board.items else player.cell):
+			_advance_turn(false)
 	elif target in board.vents or player.cell in board.vents:
 		_use_vent(target if target in board.vents else player.cell)
 	elif target == board.npc_cell:
-		npc.interact(dialogue)
+		_talk_to_npc()
+
+
+func _talk_to_npc() -> void:
+	npc.interact(dialogue)
+
+
+func _collect_item(cell: Vector2i) -> bool:
+	_store_item(cell, "Пазл %d" % (inventory.size() + 1))
+	return true
+
+
+func _store_item(cell: Vector2i, item: String) -> void:
+	board.items.erase(cell)
+	inventory.append(item)
+	board.queue_redraw()
+	_update_inventory()
 
 
 func _use_vent(source: Vector2i) -> void:
@@ -307,11 +320,12 @@ func _update_status() -> void:
 	if danger > 0:
 		state += " · Поимка: %d/%d" % [danger, capture_turns]
 	if caught:
-		state = "Тебя поймали! Нажми R"
+		state = "Тебя поймали! Нажми %s" % OS.get_keycode_string(InputBindings.key_for("restart"))
 	elif active_hideout != null:
-		state = (
-			"Выход занят · Пробел — ждать" if _has_goblin(_hideout_exit)
-			else "В укрытии · E — выйти · Пробел — ждать"
-		)
+		var wait_key := OS.get_keycode_string(InputBindings.key_for("wait"))
+		if _has_goblin(_hideout_exit):
+			state = "Выход занят · %s — ждать" % wait_key
+		else:
+			state = "В укрытии · %s — выйти · %s — ждать" % [OS.get_keycode_string(InputBindings.key_for("interact")), wait_key]
 	var dash_state := "готов" if dash_steps_left == 0 else "шагов: %d" % dash_steps_left
 	status.text = "Ход %d  ·  Рывок: %s  ·  %s" % [turns, dash_state, state]

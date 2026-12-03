@@ -3,6 +3,7 @@ extends Node2D
 
 const BODY_RECT := Rect2(-14, -14, 28, 28)
 
+@export var body_texture: Texture2D
 @export var body_color := Color("#cdefff")
 @export var starting_facing := Vector2i.DOWN
 
@@ -30,4 +31,7 @@ func move_to(destination: Vector2i) -> void:
 
 
 func _draw() -> void:
-	draw_rect(BODY_RECT, body_color)
+	if body_texture:
+		draw_texture_rect(body_texture, BODY_RECT, false)
+	else:
+		draw_rect(BODY_RECT, body_color)

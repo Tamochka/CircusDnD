@@ -1,0 +1,36 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
+[ext_resource type="Script" path="res://gameplay/chamber_level.gd" id="level"]
+
+[ext_resource type="Texture2D" path="res://assets/items/circus_key.png" id="item"]
+
+[node name="TestMechanics" instance=ExtResource("base")]
+script = ExtResource("level")
+item_name = "бутафорский ключ"
+
+[node name="Board" parent="." index="0"]
+layout = "##################################
+#...........#.......#............#
+#...........#.......#............#
+#.....V.....#.......#.......V....#
+#...........X....V..#............#
+#........B..X.......X.B..........#
+#..P.I......#..B.I..#............#
+#...........#.......#..G.........#
+#.E..H......####X####............#
+#................................#
+#........G.......................#
+#.......................######...#
+#.....................H..........#
+#................................#
+#..........................G.....#
+#.......D.................V...I..#
+#................................#
+#................................#
+##################################"
+item_texture = ExtResource("item")
+button_links = Array[Dictionary]([{"button": Vector2i(9, 5), "door": Vector2i(12, 4)}, {"button": Vector2i(9, 5), "door": Vector2i(16, 8)}, {"button": Vector2i(15, 6), "door": Vector2i(20, 5)}, {"button": Vector2i(22, 5), "door": Vector2i(20, 5)}])
+vent_links_configured = true
+vent_links = Array[Dictionary]([{"first": Vector2i(6, 3), "second": Vector2i(26, 15)}, {"first": Vector2i(17, 4), "second": Vector2i(28, 3)}])
+goblin_routes = Array[Dictionary]([{"start": Vector2i(9, 10), "points": [Vector2i(6, 10), Vector2i(9, 10)]}, {"start": Vector2i(23, 7), "points": [Vector2i(26, 7), Vector2i(26, 5), Vector2i(23, 5)]}, {"start": Vector2i(27, 14), "points": [Vector2i(30, 14), Vector2i(30, 12), Vector2i(27, 12)]}])

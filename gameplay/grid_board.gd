@@ -16,7 +16,9 @@ var player_start: Vector2i
 var goblin_starts: Array[Vector2i] = []
 var hideout_cells: Array[Vector2i] = []
 var switch_cells: Array[Vector2i] = []
-var npc_cell: Vector2i
+var npc_cell := Vector2i(-1, -1)
+var exit_cell := Vector2i(-1, -1)
+var exit_open := false
 var doors: Array[Vector2i] = []
 var buttons: Array[Vector2i] = []
 var vents: Array[Vector2i] = []
@@ -45,6 +47,8 @@ func _ready() -> void:
 					_paths.set_point_solid(cell)
 				"P":
 					player_start = cell
+				"E":
+					exit_cell = cell
 				"G":
 					goblin_starts.append(cell)
 				"H":
@@ -201,7 +205,14 @@ func _draw() -> void:
 			draw_rect(tile, tile_color)
 			draw_rect(tile, Color("#383943"), false)
 			var cell := Vector2i(x, y)
-			if cell in doors:
+			if cell == exit_cell:
+				draw_rect(tile.grow(-3), Color("#f0e4dc") if exit_open else Color("#763148"))
+				draw_rect(tile.grow(-3), Color("#e5c7c7"), false, 2)
+				draw_string(ThemeDB.fallback_font, tile.position + Vector2(0, 19), "ВЫХОД", HORIZONTAL_ALIGNMENT_CENTER, TILE_SIZE, 8, Color("#39242c") if exit_open else Color.WHITE)
+			elif cell == player_start and exit_cell != Vector2i(-1, -1):
+				draw_rect(tile.grow(-3), Color("#84727b"), false)
+				draw_string(ThemeDB.fallback_font, tile.position + Vector2(0, 19), "СТАРТ", HORIZONTAL_ALIGNMENT_CENTER, TILE_SIZE, 8, Color("#b6a2aa"))
+			elif cell in doors:
 				if cell in open_doors:
 					draw_rect(tile.grow(-3), Color("#8b795b"), false, 2.0)
 				else:

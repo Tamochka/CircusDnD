@@ -5,6 +5,12 @@ var rebinding_action := ""
 var action_buttons: Dictionary = {}
 
 const LEVEL_NAMES := ["Кукла", "Бэппи", "Фокусница", "Тест механик"]
+const LEVEL_SCENES := [
+	"res://scenes/levels/doll.tscn",
+	"res://scenes/levels/beppi.tscn",
+	"res://scenes/levels/magician.tscn",
+	"res://scenes/levels/test_mechanics.tscn",
+]
 const ACTIONS := [
 	{"id": "move_up", "name": "Вверх"},
 	{"id": "move_down", "name": "Вниз"},
@@ -87,8 +93,7 @@ func _show_levels() -> void:
 
 
 func _open_level(index: int) -> void:
-	if index == 3:
-		get_tree().change_scene_to_file("res://scenes/playground.tscn")
+	get_tree().change_scene_to_file(LEVEL_SCENES[index])
 
 
 func _show_options() -> void:

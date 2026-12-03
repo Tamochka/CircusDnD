@@ -1,0 +1,57 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
+[ext_resource type="Script" path="res://gameplay/chamber_level.gd" id="level"]
+[ext_resource type="Texture2D" path="res://assets/items/circus_key.png" id="item"]
+
+[node name="Beppi" instance=ExtResource("base")]
+script = ExtResource("level")
+item_name = "бутафорский ключ"
+search_hint = "Открой решётки у будки Бэппи, затем нажми кнопку между кулисами."
+reminder = PackedStringArray("У длинной решётки есть короткая соседка. Вспомни про неё, когда пойдёшь обратно.")
+acceptance = PackedStringArray("Спасибо. Теперь клоун сможет выйти на поклон. Если повезёт, за нас обоих.", "Я открыл тебе дверь у будки. Прикрой за собой, ладно?")
+
+[node name="Board" parent="." index="0"]
+layout = "######################
+#......#......#......#
+#......#......#......#
+#......#..G...#......#
+#......X......#.######
+#....B.#......#......#
+#......#......#......#
+#..PN..#...B..#......#
+#......X......X...I..#
+#.E....X......X......#
+#......#....H.#......#
+#......#......#......#
+######################"
+item_texture = ExtResource("item")
+button_links = Array[Dictionary]([{"button": Vector2i(5, 5), "door": Vector2i(7, 4)}, {"button": Vector2i(5, 5), "door": Vector2i(7, 8)}, {"button": Vector2i(11, 7), "door": Vector2i(7, 8)}, {"button": Vector2i(11, 7), "door": Vector2i(14, 8)}])
+vent_links_configured = true
+vent_links = Array[Dictionary]([])
+goblin_routes = Array[Dictionary]([{"start": Vector2i(10, 3), "points": [Vector2i(10, 5), Vector2i(12, 5), Vector2i(12, 2), Vector2i(10, 2)]}])
+
+[node name="CardArtist" parent="." index="2"]
+speaker_id = "beppi"
+display_name = "Бэппи"
+lines = PackedStringArray("Можно потише? Раньше я бы сам тебя окликнул. Теперь, когда подходят со стороны повязки, я вздрагиваю.", "За двумя кулисами остался мой жестяной ключ. На сцене я им завожу клоуна. Подай, пока зал пуст.", "Первая кнопка поднимет обе решётки слева. Средняя опустит длинную за спиной и откроет реквизиторскую. Дождись, пока шут пройдёт.")
+portrait = null
+
+[node name="Chibi" parent="CardArtist" index="0"]
+visible = false
+
+[node name="Coat" type="Polygon2D" parent="CardArtist"]
+polygon = PackedVector2Array(-6, -5, 5, -6, 9, 10, 0, 8, -9, 11)
+color = Color(0.58, 0.13, 0.28, 1)
+
+[node name="Face" type="Polygon2D" parent="CardArtist"]
+polygon = PackedVector2Array(-5, -11, 5, -11, 5, -4, 0, -2, -5, -4)
+color = Color(0.92, 0.78, 0.7, 1)
+
+[node name="Horns" type="Polygon2D" parent="CardArtist"]
+polygon = PackedVector2Array(-7, -15, -2, -10, 2, -10, 7, -15, 5, -7, 0, -9, -5, -7)
+color = Color(0.71, 0.48, 0.54, 1)
+
+[node name="Eyepatch" type="Polygon2D" parent="CardArtist"]
+polygon = PackedVector2Array(-5, -10, 1, -9, 0, -6, -4, -6)
+color = Color(0.09, 0.07, 0.09, 1)

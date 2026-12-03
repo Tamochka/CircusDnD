@@ -45,13 +45,12 @@ func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if not key.pressed or key.echo:
 		return
-	match key.physical_keycode:
-		KEY_E, KEY_ENTER, KEY_SPACE:
-			get_viewport().set_input_as_handled()
-			_advance()
-		KEY_ESCAPE:
-			get_viewport().set_input_as_handled()
-			_close()
+	if key.physical_keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		_close()
+	elif InputBindings.matches(key, "interact") or key.physical_keycode in [KEY_ENTER, KEY_SPACE]:
+		get_viewport().set_input_as_handled()
+		_advance()
 
 
 func _advance() -> void:
@@ -71,7 +70,8 @@ func _show_line() -> void:
 	var data := _lines[_line_index]
 	_speaker.text = data.get("speaker_name", data.get("speaker_id", ""))
 	_line.text = data.get("text", "")
-	_next.text = "Закрыть  [E]" if _line_index == _lines.size() - 1 else "Дальше  [E]"
+	var caption := "Закрыть" if _line_index == _lines.size() - 1 else "Дальше"
+	_next.text = "%s  [%s]" % [caption, OS.get_keycode_string(InputBindings.key_for("interact"))]
 
 
 func _fit_portrait() -> void:

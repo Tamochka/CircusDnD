@@ -1,0 +1,40 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
+[ext_resource type="Script" path="res://gameplay/chamber_level.gd" id="level"]
+[ext_resource type="Texture2D" path="res://assets/items/ace_of_spades.png" id="item"]
+
+[node name="Magician" instance=ExtResource("base")]
+script = ExtResource("level")
+item_name = "пиковый туз"
+search_hint = "Из двух решёток выбери северную. Обойди ширму и ищи ход в правом верхнем углу."
+reminder = PackedStringArray("У туза острый верх. Вот тебе подсказка, если опять окажешься перед двумя решётками.")
+acceptance = PackedStringArray("Положи туза мне на ладонь. Следи за пикой… Видел? Карта в колоде, а за твоей спиной открылась дверь.", "Теперь можешь хлопать. Да, даже если в зале ты один.")
+
+[node name="Board" parent="." index="0"]
+layout = "########################
+#...........#..........#
+#.....#...V.#..........#
+#.....#.....#.......I..#
+#.....#.....#..........#
+#.....#.G...#..........#
+#..V........#..V.......#
+#...........#..........#
+########################
+#........V..#..........#
+#...........#..........#
+#..PN.......#..........#
+#...........#.....V....#
+#.E......V..#..........#
+#...........#..........#
+########################"
+item_texture = ExtResource("item")
+button_links = Array[Dictionary]([])
+vent_links_configured = true
+vent_links = Array[Dictionary]([{"first": Vector2i(9, 13), "second": Vector2i(18, 12)}, {"first": Vector2i(10, 2), "second": Vector2i(15, 6)}, {"first": Vector2i(9, 9), "second": Vector2i(3, 6)}])
+goblin_routes = Array[Dictionary]([{"start": Vector2i(8, 5), "points": [Vector2i(9, 5), Vector2i(9, 3), Vector2i(8, 3)]}])
+
+[node name="CardArtist" parent="." index="2"]
+speaker_id = "magician"
+display_name = "Фокусница"
+lines = PackedStringArray("Стой на этой метке. Руками к рукавам не тянись. Даже моему ассистенту полагается дождаться приглашения.", "В колоде пустое место. Принеси мне пикового туза, и я покажу тебе последний фокус.", "Два люка ждут у кулисы. Южный ведёт туда, где зритель хлопает самому себе. Северный — за ширму. А за ширмой держись правого верхнего угла.")
