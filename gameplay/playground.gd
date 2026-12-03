@@ -1,5 +1,7 @@
 extends Node2D
 
+const KeyBindings = preload("res://gameplay/input_bindings.gd")
+
 const DASH_RECHARGE_STEPS := 5
 @export_range(1, 10) var capture_turns := 3
 
@@ -28,7 +30,7 @@ var _hideout_exit: Vector2i
 
 
 func _ready() -> void:
-	InputBindings.refresh()
+	KeyBindings.refresh()
 	player.place_at(board.player_start)
 	goblins.assign($Goblins.get_children())
 	while goblins.size() < board.goblin_starts.size():
@@ -76,13 +78,13 @@ func _ready() -> void:
 	$HUD/Panel/Margin/Rows/Controls.text = (
 		"%s/%s/%s/%s — шаг   Shift + направление — рывок   %s — действие   %s — ждать   %s — заново"
 		% [
-			OS.get_keycode_string(InputBindings.key_for("move_up")),
-			OS.get_keycode_string(InputBindings.key_for("move_left")),
-			OS.get_keycode_string(InputBindings.key_for("move_down")),
-			OS.get_keycode_string(InputBindings.key_for("move_right")),
-			OS.get_keycode_string(InputBindings.key_for("interact")),
-			OS.get_keycode_string(InputBindings.key_for("wait")),
-			OS.get_keycode_string(InputBindings.key_for("restart")),
+			OS.get_keycode_string(KeyBindings.key_for("move_up")),
+			OS.get_keycode_string(KeyBindings.key_for("move_left")),
+			OS.get_keycode_string(KeyBindings.key_for("move_down")),
+			OS.get_keycode_string(KeyBindings.key_for("move_right")),
+			OS.get_keycode_string(KeyBindings.key_for("interact")),
+			OS.get_keycode_string(KeyBindings.key_for("wait")),
+			OS.get_keycode_string(KeyBindings.key_for("restart")),
 		]
 	)
 	_update_status()
@@ -92,22 +94,22 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if not key.pressed or key.echo or dialogue.visible:
 		return
-	if InputBindings.matches(key, "restart"):
+	if KeyBindings.matches(key, "restart"):
 		get_tree().reload_current_scene()
 		return
 	if caught:
 		return
-	if InputBindings.matches(key, "move_up") or key.physical_keycode == KEY_UP:
+	if KeyBindings.matches(key, "move_up") or key.physical_keycode == KEY_UP:
 		_try_move(Vector2i.UP, key.shift_pressed)
-	elif InputBindings.matches(key, "move_right") or key.physical_keycode == KEY_RIGHT:
+	elif KeyBindings.matches(key, "move_right") or key.physical_keycode == KEY_RIGHT:
 		_try_move(Vector2i.RIGHT, key.shift_pressed)
-	elif InputBindings.matches(key, "move_down") or key.physical_keycode == KEY_DOWN:
+	elif KeyBindings.matches(key, "move_down") or key.physical_keycode == KEY_DOWN:
 		_try_move(Vector2i.DOWN, key.shift_pressed)
-	elif InputBindings.matches(key, "move_left") or key.physical_keycode == KEY_LEFT:
+	elif KeyBindings.matches(key, "move_left") or key.physical_keycode == KEY_LEFT:
 		_try_move(Vector2i.LEFT, key.shift_pressed)
-	elif InputBindings.matches(key, "interact"):
+	elif KeyBindings.matches(key, "interact"):
 		_try_interact()
-	elif InputBindings.matches(key, "wait"):
+	elif KeyBindings.matches(key, "wait"):
 		_advance_turn(false)
 
 
@@ -320,12 +322,12 @@ func _update_status() -> void:
 	if danger > 0:
 		state += " · Поимка: %d/%d" % [danger, capture_turns]
 	if caught:
-		state = "Тебя поймали! Нажми %s" % OS.get_keycode_string(InputBindings.key_for("restart"))
+		state = "Тебя поймали! Нажми %s" % OS.get_keycode_string(KeyBindings.key_for("restart"))
 	elif active_hideout != null:
-		var wait_key := OS.get_keycode_string(InputBindings.key_for("wait"))
+		var wait_key := OS.get_keycode_string(KeyBindings.key_for("wait"))
 		if _has_goblin(_hideout_exit):
 			state = "Выход занят · %s — ждать" % wait_key
 		else:
-			state = "В укрытии · %s — выйти · %s — ждать" % [OS.get_keycode_string(InputBindings.key_for("interact")), wait_key]
+			state = "В укрытии · %s — выйти · %s — ждать" % [OS.get_keycode_string(KeyBindings.key_for("interact")), wait_key]
 	var dash_state := "готов" if dash_steps_left == 0 else "шагов: %d" % dash_steps_left
 	status.text = "Ход %d  ·  Рывок: %s  ·  %s" % [turns, dash_state, state]

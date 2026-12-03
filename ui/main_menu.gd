@@ -1,5 +1,7 @@
 extends Control
 
+const KeyBindings = preload("res://gameplay/input_bindings.gd")
+
 var content: VBoxContainer
 var rebinding_action := ""
 var action_buttons: Dictionary = {}
@@ -23,7 +25,7 @@ const ACTIONS := [
 
 
 func _ready() -> void:
-	InputBindings.refresh()
+	KeyBindings.refresh()
 	_show_main()
 
 
@@ -36,7 +38,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if event.physical_keycode == KEY_SHIFT or event.physical_keycode == KEY_CTRL:
 		return
-	InputBindings.set_key(rebinding_action, event.physical_keycode)
+	KeyBindings.set_key(rebinding_action, event.physical_keycode)
 	rebinding_action = ""
 	_update_action_buttons()
 	get_viewport().set_input_as_handled()
@@ -152,4 +154,4 @@ func _update_action_buttons() -> void:
 		if rebinding_action == action.id:
 			button.text = "Нажми клавишу..."
 		else:
-			button.text = OS.get_keycode_string(InputBindings.key_for(action.id))
+			button.text = OS.get_keycode_string(KeyBindings.key_for(action.id))

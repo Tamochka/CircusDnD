@@ -1,6 +1,8 @@
 class_name DialoguePanel
 extends Control
 
+const KeyBindings = preload("res://gameplay/input_bindings.gd")
+
 signal closed
 
 var _lines: Array[Dictionary] = []
@@ -48,7 +50,7 @@ func _input(event: InputEvent) -> void:
 	if key.physical_keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		_close()
-	elif InputBindings.matches(key, "interact") or key.physical_keycode in [KEY_ENTER, KEY_SPACE]:
+	elif KeyBindings.matches(key, "interact") or key.physical_keycode in [KEY_ENTER, KEY_SPACE]:
 		get_viewport().set_input_as_handled()
 		_advance()
 
@@ -71,7 +73,7 @@ func _show_line() -> void:
 	_speaker.text = data.get("speaker_name", data.get("speaker_id", ""))
 	_line.text = data.get("text", "")
 	var caption := "Закрыть" if _line_index == _lines.size() - 1 else "Дальше"
-	_next.text = "%s  [%s]" % [caption, OS.get_keycode_string(InputBindings.key_for("interact"))]
+	_next.text = "%s  [%s]" % [caption, OS.get_keycode_string(KeyBindings.key_for("interact"))]
 
 
 func _fit_portrait() -> void:

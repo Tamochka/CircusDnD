@@ -85,11 +85,11 @@ func _show_objective(prefix := "") -> void:
 	if not npc.visible:
 		goal = "Испытай реквизит. Выход рядом со стартом."
 	elif board.exit_open:
-		goal = "Дверь у начала пути открыта. Подойди и нажми %s." % OS.get_keycode_string(InputBindings.key_for("interact"))
+		goal = "Дверь у начала пути открыта. Подойди и нажми %s." % OS.get_keycode_string(KeyBindings.key_for("interact"))
 	elif item_name in inventory:
 		goal = "В рюкзаке — %s. Отнеси находку обратно." % item_name
 	elif requested:
 		goal = search_hint
 	else:
-		goal = "%s ждёт у старта. Нажми %s рядом с персонажем." % [npc.display_name, OS.get_keycode_string(InputBindings.key_for("interact"))]
+		goal = "%s ждёт у старта. Нажми %s рядом с персонажем." % [npc.display_name, OS.get_keycode_string(KeyBindings.key_for("interact"))]
 	objective.text = prefix + goal
