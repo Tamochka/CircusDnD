@@ -10,7 +10,7 @@ var bounds: Rect2i
 var player_start: Vector2i
 var goblin_starts: Array[Vector2i] = []
 var hideout_cells: Array[Vector2i] = []
-var switch_cell: Vector2i
+var switch_cells: Array[Vector2i] = []
 var npc_cell: Vector2i
 
 var _rows: PackedStringArray
@@ -39,7 +39,7 @@ func _ready() -> void:
 					hideout_cells.append(cell)
 					_paths.set_point_solid(cell)
 				"S":
-					switch_cell = cell
+					switch_cells.append(cell)
 					_paths.set_point_solid(cell)
 				"N":
 					npc_cell = cell

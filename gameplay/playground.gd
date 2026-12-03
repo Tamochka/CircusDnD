@@ -4,6 +4,7 @@ var turns := 0
 var caught := false
 var goblins: Array[GridGoblin] = []
 var hideouts: Dictionary[Vector2i, GridHideout] = {}
+var switches: Dictionary[Vector2i, ColorSwitch] = {}
 var active_hideout: GridHideout
 
 var _hideout_exit: Vector2i
@@ -38,7 +39,13 @@ func _ready() -> void:
 		hideout.place_at(cell)
 		$Hideouts.add_child(hideout)
 		hideouts[cell] = hideout
-	switch.position = GridBoard.center_of(board.switch_cell)
+	for index in range(board.switch_cells.size()):
+		var item := switch if index == 0 else switch.duplicate() as ColorSwitch
+		if index > 0:
+			add_child(item)
+		item.position = GridBoard.center_of(board.switch_cells[index])
+		switches[board.switch_cells[index]] = item
+	switch.visible = not switches.is_empty()
 	npc.position = GridBoard.center_of(board.npc_cell)
 	camera.start_at(player.position, Vector2(board.bounds.size) * GridBoard.TILE_SIZE)
 	dialogue.visibility_changed.connect(_update_hud_visibility)
@@ -77,6 +84,8 @@ func _try_move(direction: Vector2i) -> void:
 	if board.is_walkable(next_cell) and not _has_goblin(next_cell):
 		player.move_to(next_cell)
 		_advance_turn(true)
+	else:
+		_advance_turn(false)
 
 
 func _try_interact() -> void:
@@ -86,8 +95,8 @@ func _try_interact() -> void:
 	var target := player.cell + player.facing
 	if hideouts.has(target):
 		_enter_hideout(hideouts[target])
-	elif target == board.switch_cell:
-		switch.interact()
+	elif switches.has(target):
+		switches[target].interact()
 		_advance_turn(false)
 	elif target == board.npc_cell:
 		npc.interact(dialogue)
@@ -143,7 +152,6 @@ func _update_hud_visibility() -> void:
 
 
 func _update_status() -> void:
-	var switch_state := "включён" if switch.is_on else "выключен"
 	var alerted := 0
 	for goblin in goblins:
 		if goblin.is_alerted():
@@ -156,4 +164,4 @@ func _update_status() -> void:
 			"Выход занят · Пробел — ждать" if _has_goblin(_hideout_exit)
 			else "В укрытии · E — выйти · Пробел — ждать"
 		)
-	status.text = "Ход %d  ·  Тумблер: %s  ·  %s" % [turns, switch_state, state]
+	status.text = "Ход %d  ·  %s" % [turns, state]

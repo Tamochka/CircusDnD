@@ -64,7 +64,7 @@ func _map_input(event: InputEvent) -> void:
 		return
 	if rows[cell.y][cell.x] == value:
 		return
-	if value in ["P", "S", "N"]:
+	if value in ["P", "N"]:
 		for y in range(rows.size()):
 			rows[y] = rows[y].replace(value, ".")
 	rows[cell.y] = rows[cell.y].substr(0, cell.x) + value + rows[cell.y].substr(cell.x + 1)
@@ -79,7 +79,7 @@ func _select(index: int) -> void:
 
 func _save() -> void:
 	var map := "\n".join(rows)
-	for symbol in ["P", "S", "N"]:
+	for symbol in ["P", "N"]:
 		if map.count(symbol) != 1:
 			_status("Нужен ровно один объект: " + symbol)
 			return
