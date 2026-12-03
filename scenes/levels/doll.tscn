@@ -3,6 +3,7 @@
 [ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
 [ext_resource type="Script" path="res://gameplay/chamber_level.gd" id="level"]
 [ext_resource type="Texture2D" path="res://assets/items/dressing_comb.png" id="item"]
+[ext_resource type="Texture2D" path="res://assets/characters/doll/chibi.png" id="chibi"]
 
 [node name="Doll" instance=ExtResource("base")]
 script = ExtResource("level")
@@ -38,16 +39,4 @@ lines = PackedStringArray("Огонёк, посмотри на меня. Рыж�
 portrait = null
 
 [node name="Chibi" parent="CardArtist" index="0"]
-visible = false
-
-[node name="Dress" type="Polygon2D" parent="CardArtist"]
-polygon = PackedVector2Array(-5, -4, 5, -4, 12, 12, -12, 12)
-color = Color(0.58, 0.13, 0.28, 1)
-
-[node name="Face" type="Polygon2D" parent="CardArtist"]
-polygon = PackedVector2Array(-5, -11, 5, -11, 5, -4, 0, -2, -5, -4)
-color = Color(0.92, 0.78, 0.7, 1)
-
-[node name="Curls" type="Polygon2D" parent="CardArtist"]
-polygon = PackedVector2Array(-8, -10, -4, -15, 4, -15, 8, -10, 7, 1, 3, -5, 4, -10, -3, -9, -6, -1)
-color = Color(0.83, 0.29, 0.12, 1)
+texture = ExtResource("chibi")

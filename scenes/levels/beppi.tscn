@@ -3,6 +3,7 @@
 [ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
 [ext_resource type="Script" path="res://gameplay/chamber_level.gd" id="level"]
 [ext_resource type="Texture2D" path="res://assets/items/circus_key.png" id="item"]
+[ext_resource type="Texture2D" path="res://assets/characters/beppi/chibi.png" id="chibi"]
 
 [node name="Beppi" instance=ExtResource("base")]
 script = ExtResource("level")
@@ -38,20 +39,4 @@ lines = PackedStringArray("Можно потише? Раньше я бы сам 
 portrait = null
 
 [node name="Chibi" parent="CardArtist" index="0"]
-visible = false
-
-[node name="Coat" type="Polygon2D" parent="CardArtist"]
-polygon = PackedVector2Array(-6, -5, 5, -6, 9, 10, 0, 8, -9, 11)
-color = Color(0.58, 0.13, 0.28, 1)
-
-[node name="Face" type="Polygon2D" parent="CardArtist"]
-polygon = PackedVector2Array(-5, -11, 5, -11, 5, -4, 0, -2, -5, -4)
-color = Color(0.92, 0.78, 0.7, 1)
-
-[node name="Horns" type="Polygon2D" parent="CardArtist"]
-polygon = PackedVector2Array(-7, -15, -2, -10, 2, -10, 7, -15, 5, -7, 0, -9, -5, -7)
-color = Color(0.71, 0.48, 0.54, 1)
-
-[node name="Eyepatch" type="Polygon2D" parent="CardArtist"]
-polygon = PackedVector2Array(-5, -10, 1, -9, 0, -6, -4, -6)
-color = Color(0.09, 0.07, 0.09, 1)
+texture = ExtResource("chibi")
