@@ -2,10 +2,14 @@ extends Node2D
 
 var turns := 0
 var caught := false
+var goblins: Array[GridGoblin] = []
+var hideouts: Dictionary[Vector2i, GridHideout] = {}
+var active_hideout: GridHideout
+
+var _hideout_exit: Vector2i
 
 @onready var board: GridBoard = $Board
 @onready var player: GridActor = $Player
-@onready var goblin: GridGoblin = $Goblin
 @onready var switch: ColorSwitch = $ColorSwitch
 @onready var npc: DialogueNPC = $CardArtist
 @onready var camera := $Camera
@@ -16,11 +20,19 @@ var caught := false
 
 func _ready() -> void:
 	player.place_at(board.player_start)
-	goblin.place_at(board.goblin_start)
+	goblins.assign($Goblins.get_children())
+	assert(goblins.size() == board.goblin_starts.size(), "Each goblin needs one G cell")
+	for index in range(goblins.size()):
+		goblins[index].place_at(board.goblin_starts[index])
+		goblins[index].prepare(board)
+	for cell in board.hideout_cells:
+		var hideout := GridHideout.new()
+		hideout.place_at(cell)
+		$Hideouts.add_child(hideout)
+		hideouts[cell] = hideout
 	switch.position = GridBoard.center_of(board.switch_cell)
 	npc.position = GridBoard.center_of(board.npc_cell)
 	camera.start_at(player.position, Vector2(board.bounds.size) * GridBoard.TILE_SIZE)
-	goblin.plan_next_turn(player.cell, board)
 	dialogue.visibility_changed.connect(_update_hud_visibility)
 	_update_status()
 
@@ -46,30 +58,74 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_E:
 			_try_interact()
 		KEY_SPACE:
-			_advance_turn()
+			_advance_turn(false)
 
 
 func _try_move(direction: Vector2i) -> void:
+	if active_hideout != null:
+		return
 	player.face(direction)
 	var next_cell := player.cell + direction
-	if board.is_walkable(next_cell) and next_cell != goblin.cell:
+	if board.is_walkable(next_cell) and not _has_goblin(next_cell):
 		player.move_to(next_cell)
-		_advance_turn()
+		_advance_turn(true)
 
 
 func _try_interact() -> void:
+	if active_hideout != null:
+		_exit_hideout()
+		return
 	var target := player.cell + player.facing
-	if target == board.switch_cell:
+	if hideouts.has(target):
+		_enter_hideout(hideouts[target])
+	elif target == board.switch_cell:
 		switch.interact()
-		_advance_turn()
+		_advance_turn(false)
 	elif target == board.npc_cell:
 		npc.interact(dialogue)
 
 
-func _advance_turn() -> void:
+func _enter_hideout(hideout: GridHideout) -> void:
+	_hideout_exit = player.cell
+	active_hideout = hideout
+	hideout.set_occupied(true)
+	player.move_to(hideout.cell)
+	player.hide()
+	_advance_turn(false)
+
+
+func _exit_hideout() -> void:
+	if _has_goblin(_hideout_exit):
+		_update_status()
+		return
+	active_hideout.set_occupied(false)
+	active_hideout = null
+	player.move_to(_hideout_exit)
+	player.show()
+	_advance_turn(true)
+
+
+func _has_goblin(cell: Vector2i) -> bool:
+	for goblin in goblins:
+		if goblin.cell == cell:
+			return true
+	return false
+
+
+func _advance_turn(player_moved := true) -> void:
 	turns += 1
-	goblin.take_turn(player.cell, board)
-	caught = goblin.cell == player.cell
+	var player_facing := player.facing if player_moved else Vector2i.ZERO
+	var occupied: Array[Vector2i] = []
+	for goblin in goblins:
+		occupied.append(goblin.cell)
+	var player_hidden := active_hideout != null
+	for goblin in goblins:
+		occupied.erase(goblin.cell)
+		board.set_occupied_cells(occupied)
+		goblin.take_turn(player.cell, board, player_moved, player_facing, player_hidden)
+		occupied.append(goblin.cell)
+	board.set_occupied_cells([])
+	caught = not player_hidden and _has_goblin(player.cell)
 	camera.follow(player.position)
 	_update_status()
 
@@ -79,8 +135,17 @@ func _update_hud_visibility() -> void:
 
 
 func _update_status() -> void:
-	var switch_state := "зелёный" if switch.is_on else "красный"
-	var goblin_state := "заметил тебя" if goblin.is_chasing else "бродит"
+	var switch_state := "включён" if switch.is_on else "выключен"
+	var alerted := 0
+	for goblin in goblins:
+		if goblin.is_alerted():
+			alerted += 1
+	var state := "Гоблины настороже: %d/%d" % [alerted, goblins.size()]
 	if caught:
-		goblin_state = "поймал! Нажми R"
-	status.text = "Ход %d  ·  Квадрат: %s  ·  Гоблин %s" % [turns, switch_state, goblin_state]
+		state = "Тебя поймали! Нажми R"
+	elif active_hideout != null:
+		state = (
+			"Выход занят · Пробел — ждать" if _has_goblin(_hideout_exit)
+			else "В укрытии · E — выйти · Пробел — ждать"
+		)
+	status.text = "Ход %d  ·  Тумблер: %s  ·  %s" % [turns, switch_state, state]

@@ -8,12 +8,14 @@ const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN,
 
 var bounds: Rect2i
 var player_start: Vector2i
-var goblin_start: Vector2i
+var goblin_starts: Array[Vector2i] = []
+var hideout_cells: Array[Vector2i] = []
 var switch_cell: Vector2i
 var npc_cell: Vector2i
 
 var _rows: PackedStringArray
 var _paths := AStarGrid2D.new()
+var _occupied_cells: Array[Vector2i] = []
 
 
 func _ready() -> void:
@@ -32,7 +34,10 @@ func _ready() -> void:
 				"P":
 					player_start = cell
 				"G":
-					goblin_start = cell
+					goblin_starts.append(cell)
+				"H":
+					hideout_cells.append(cell)
+					_paths.set_point_solid(cell)
 				"S":
 					switch_cell = cell
 					_paths.set_point_solid(cell)
@@ -54,6 +59,30 @@ func is_walkable(cell: Vector2i) -> bool:
 	return bounds.has_point(cell) and not _paths.is_point_solid(cell)
 
 
+func set_occupied_cells(cells: Array[Vector2i]) -> void:
+	for cell in _occupied_cells:
+		_paths.set_point_solid(cell, false)
+	_occupied_cells.clear()
+	for cell in cells:
+		if is_walkable(cell):
+			_paths.set_point_solid(cell)
+			_occupied_cells.append(cell)
+
+
+func walkable_cells_in(area: Rect2i) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	var left := maxi(area.position.x, bounds.position.x)
+	var top := maxi(area.position.y, bounds.position.y)
+	var right := mini(area.end.x, bounds.end.x)
+	var bottom := mini(area.end.y, bounds.end.y)
+	for y in range(top, bottom):
+		for x in range(left, right):
+			var cell := Vector2i(x, y)
+			if is_walkable(cell):
+				result.append(cell)
+	return result
+
+
 func has_clear_sight(from: Vector2i, to: Vector2i) -> bool:
 	var offset := to - from
 	var steps := maxi(absi(offset.x), absi(offset.y))
@@ -70,10 +99,21 @@ func has_clear_sight(from: Vector2i, to: Vector2i) -> bool:
 
 
 func next_step(from: Vector2i, to: Vector2i) -> Vector2i:
+	if not is_walkable(to):
+		return from
 	var path := _paths.get_id_path(from, to)
 	if path.size() >= 2:
 		return path[1]
 	return from
+
+
+func path_length(from: Vector2i, to: Vector2i) -> int:
+	if not is_walkable(from) or not is_walkable(to):
+		return -1
+	var path := _paths.get_id_path(from, to)
+	if path.is_empty():
+		return -1
+	return path.size() - 1
 
 
 func _draw() -> void:
