@@ -1,0 +1,11 @@
+# Godot 4+ specific ignores
+.godot/
+/android/
+
+# Local editor and MCP setup
+.DS_Store
+/.agents/skills/godot-mcp/
+/.codex/config.toml
+/addons/godot_mcp/
+/godot-mcp-addon-*.tar.gz
+/opencode.json
