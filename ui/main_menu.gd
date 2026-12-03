@@ -5,6 +5,17 @@ const KeyBindings = preload("res://gameplay/input_bindings.gd")
 var content: VBoxContainer
 var rebinding_action := ""
 var action_buttons: Dictionary = {}
+var _bg_tween: Tween
+var _inside_circus := false
+var _transitioning := false
+
+# Зум фона в сторону афиши, чтобы подменю помещалось на ней.
+const POSTER_PIVOT := Vector2(1085, 365)
+const POSTER_ZOOM := 1.5
+const POSTER_RECT := Rect2(875, 170, 335, 430)
+const CONTENT_INSET := Vector2(28, 18)
+const INK := Color("42171f")
+const INK_MUTED := Color("6d4a3e")
 
 const LEVEL_NAMES := ["Кукла", "Бэппи", "Фокусница", "Тест механик"]
 const LEVEL_SCENES := [
@@ -21,6 +32,7 @@ const ACTIONS := [
 	{"id": "interact", "name": "Действие"},
 	{"id": "wait", "name": "Ждать"},
 	{"id": "restart", "name": "Заново"},
+	{"id": "toggle_speed", "name": "Темп"},
 ]
 
 
@@ -32,6 +44,10 @@ func _ready() -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	if _inside_circus and not _transitioning and event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
+		_show_main()
+		get_viewport().set_input_as_handled()
+		return
 	if rebinding_action.is_empty() or not event.pressed or event.echo:
 		return
 	if event.physical_keycode == KEY_ESCAPE:
@@ -47,45 +63,99 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _clear_content() -> void:
-	if content == $Front/Invitation:
-		$Front.hide()
-		$Accent.show()
+	var invitation: Control = $Front/Invitation
+	if content == invitation:
+		invitation.hide()
 	elif content != null:
 		content.hide()
 		content.queue_free()
 	content = null
 
 
+func _poster_content_rect() -> Rect2:
+	var top_left := POSTER_PIVOT + (POSTER_RECT.position - POSTER_PIVOT) * POSTER_ZOOM
+	var size := POSTER_RECT.size * POSTER_ZOOM - CONTENT_INSET * 2.0
+	return Rect2(top_left + CONTENT_INSET, size)
+
+
+func _zoom_background(zoom_in: bool) -> void:
+	var art: TextureRect = $Front/Illustration
+	art.pivot_offset = POSTER_PIVOT
+	if _bg_tween != null and _bg_tween.is_valid():
+		_bg_tween.kill()
+	var target := Vector2.ONE * (POSTER_ZOOM if zoom_in else 1.0)
+	_bg_tween = create_tween()
+	_bg_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_bg_tween.tween_property(art, "scale", target, 0.4)
+
+
 func _make_shell(title: String) -> VBoxContainer:
 	_clear_content()
+	if _inside_circus:
+		$Front/Invitation.hide()
+		$Accent.hide()
+		var art: TextureRect = $Front/Illustration
+		art.texture = load("res://assets/menu/interior_schedule.png")
+		art.scale = Vector2.ONE
+		content = VBoxContainer.new()
+		content.position = Vector2(300, 245)
+		content.size = Vector2(680, 330)
+		content.alignment = BoxContainer.ALIGNMENT_CENTER
+		content.add_theme_constant_override("separation", 9)
+		content.theme = $Front/Invitation.theme
+		$Front.add_child(content)
+		var heading := Label.new()
+		heading.text = "РАСПИСАНИЕ ВЫСТУПЛЕНИЙ"
+		heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		heading.add_theme_font_size_override("font_size", 34)
+		heading.add_theme_color_override("font_color", INK)
+		content.add_child(heading)
+		return content
+	_zoom_background(true)
+	$Accent.show()
 	content = VBoxContainer.new()
-	content.position = Vector2(150, 92)
-	content.size = Vector2(980, 540)
-	content.add_theme_constant_override("separation", 18)
-	add_child(content)
+	var area := _poster_content_rect()
+	content.position = area.position
+	content.size = area.size
+	content.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_theme_constant_override("separation", 12)
+	content.theme = $Front/Invitation.theme
+	$Front.add_child(content)
 	var heading := Label.new()
 	heading.text = title
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size", 52)
-	heading.add_theme_color_override("font_color", Color("#f2d7c4"))
+	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	heading.add_theme_font_size_override("font_size", 36)
+	heading.add_theme_color_override("font_color", INK)
 	content.add_child(heading)
+	content.modulate.a = 0.0
+	var fade := content.create_tween()
+	fade.tween_interval(0.1)
+	fade.tween_property(content, "modulate:a", 1.0, 0.3)
 	return content
 
 
 func _button(text: String, callback: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(360, 56)
+	button.custom_minimum_size = Vector2(360, 48 if _inside_circus else 56)
 	button.add_theme_font_size_override("font_size", 24)
 	button.pressed.connect(callback)
 	return button
 
 
 func _show_main() -> void:
+	_inside_circus = false
+	_transitioning = false
 	_clear_content()
+	var art: TextureRect = $Front/Illustration
+	art.texture = load("res://assets/menu/underground_circus.png")
+	art.scale = Vector2.ONE
+	$Front/Invitation.show()
 	content = $Front/Invitation
 	$Accent.hide()
-	$Front.show()
+	$Front/Invitation.show()
+	_zoom_background(false)
 	$Front/Invitation/Play.grab_focus()
 
 
@@ -100,13 +170,50 @@ func _quit_game() -> void:
 	get_tree().quit()
 
 
+func _fly_into_circus() -> void:
+	if _transitioning:
+		return
+	_transitioning = true
+	var art: TextureRect = $Front/Illustration
+	art.pivot_offset = Vector2(430, 520)
+	var fade: ColorRect = $Front/Transition
+	fade.show()
+	fade.color.a = 0.0
+	_bg_tween = create_tween()
+	_bg_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_bg_tween.tween_property(art, "scale", Vector2(2.2, 2.2), 0.9)
+	_bg_tween.tween_property(fade, "color:a", 1.0, 0.25)
+	await _bg_tween.finished
+	_inside_circus = true
+	art.texture = load("res://assets/menu/interior_schedule.png")
+	art.scale = Vector2.ONE
+	art.position = Vector2.ZERO
+	art.pivot_offset = Vector2.ZERO
+	await get_tree().create_timer(0.18).timeout
+	fade.color.a = 1.0
+	_show_levels()
+	_bg_tween = create_tween()
+	_bg_tween.tween_property(fade, "color:a", 0.0, 0.45)
+	await _bg_tween.finished
+	fade.hide()
+	_transitioning = false
+
+
 func _show_levels() -> void:
-	var shell := _make_shell("ВЫБОР УРОВНЯ")
+	if not _inside_circus:
+		_fly_into_circus()
+		return
+	var shell := _make_shell("РАСПИСАНИЕ ВЫСТУПЛЕНИЙ")
+	var first: Button
 	for index in range(LEVEL_NAMES.size()):
 		var level := _button(LEVEL_NAMES[index], _open_level.bind(index))
 		level.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		shell.add_child(level)
+		if first == null:
+			first = level
 	shell.add_child(_button("Назад", _show_main))
+	if first != null:
+		first.grab_focus()
 
 
 func _open_level(index: int) -> void:
@@ -119,41 +226,65 @@ func _show_options() -> void:
 	music.text = "Музыка   —   [плейсхолдер]"
 	music.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	music.add_theme_font_size_override("font_size", 24)
-	music.add_theme_color_override("font_color", Color("#ded8df"))
+	music.add_theme_color_override("font_color", INK_MUTED)
 	shell.add_child(music)
 	var sounds := Label.new()
 	sounds.text = "Звуки   —   [плейсхолдер]"
 	sounds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sounds.add_theme_font_size_override("font_size", 24)
-	sounds.add_theme_color_override("font_color", Color("#ded8df"))
+	sounds.add_theme_color_override("font_color", INK_MUTED)
 	shell.add_child(sounds)
-	shell.add_child(_button("Перебиндить кнопки", _show_keybinds))
+	var speed := _button(_speed_label(), _toggle_fast_mode)
+	shell.add_child(speed)
+	var speed_hint := Label.new()
+	speed_hint.text = "Быстрый режим отключает плавное движение по клеткам."
+	speed_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	speed_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	speed_hint.add_theme_color_override("font_color", INK_MUTED)
+	shell.add_child(speed_hint)
+	var rebind := _button("Перебиндить кнопки", _show_keybinds)
+	shell.add_child(rebind)
 	shell.add_child(_button("Назад", _show_main))
+	speed.grab_focus()
+
+
+func _speed_label() -> String:
+	return "Анимация: %s" % ("быстрая" if KeyBindings.fast_mode else "плавная")
+
+
+func _toggle_fast_mode() -> void:
+	KeyBindings.toggle_fast_mode()
+	call_deferred("_show_options")
 
 
 func _show_keybinds() -> void:
 	var shell := _make_shell("ПЕРЕБИНД КНОПОК")
 	var hint := Label.new()
-	hint.text = "Нажми кнопку действия, затем нужную клавишу. Esc отменяет ожидание."
+	hint.text = "Нажми действие, затем клавишу. Esc — отмена."
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_color_override("font_color", Color("#aaa5b4"))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_color_override("font_color", INK_MUTED)
 	shell.add_child(hint)
 	action_buttons.clear()
 	for action in ACTIONS:
 		var row := HBoxContainer.new()
-		row.custom_minimum_size = Vector2(1, 42)
+		row.custom_minimum_size = Vector2(1, 40)
 		var name_label := Label.new()
 		name_label.text = action.name
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		name_label.add_theme_color_override("font_color", INK)
 		row.add_child(name_label)
 		var button := _button("", _begin_rebind.bind(action.id))
-		button.custom_minimum_size = Vector2(240, 42)
+		button.custom_minimum_size = Vector2(240, 40)
 		row.add_child(button)
 		action_buttons[action.id] = button
 		shell.add_child(row)
 	_update_action_buttons()
 	shell.add_child(_button("Назад", _show_options))
+	var first_button: Button = action_buttons.get(ACTIONS[0].id)
+	if first_button != null:
+		first_button.grab_focus()
 
 
 func _begin_rebind(action: String) -> void:
