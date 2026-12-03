@@ -28,6 +28,7 @@ var _hideout_exit: Vector2i
 
 
 func _ready() -> void:
+	InputBindings.refresh()
 	player.place_at(board.player_start)
 	goblins.assign($Goblins.get_children())
 	while goblins.size() < board.goblin_starts.size():
@@ -72,7 +73,18 @@ func _ready() -> void:
 	npc.position = GridBoard.center_of(board.npc_cell)
 	camera.start_at(player.position, Vector2(board.bounds.size) * GridBoard.TILE_SIZE)
 	dialogue.visibility_changed.connect(_update_hud_visibility)
-	$HUD/Panel/Margin/Rows/Controls.text = "WASD / стрелки — шаг   Shift + направление — рывок   E — действие   Пробел — ждать   R — заново"
+	$HUD/Panel/Margin/Rows/Controls.text = (
+		"%s/%s/%s/%s — шаг   Shift + направление — рывок   %s — действие   %s — ждать   %s — заново"
+		% [
+			OS.get_keycode_string(InputBindings.key_for("move_up")),
+			OS.get_keycode_string(InputBindings.key_for("move_left")),
+			OS.get_keycode_string(InputBindings.key_for("move_down")),
+			OS.get_keycode_string(InputBindings.key_for("move_right")),
+			OS.get_keycode_string(InputBindings.key_for("interact")),
+			OS.get_keycode_string(InputBindings.key_for("wait")),
+			OS.get_keycode_string(InputBindings.key_for("restart")),
+		]
+	)
 	_update_status()
 
 
@@ -80,24 +92,23 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if not key.pressed or key.echo or dialogue.visible:
 		return
-	if key.physical_keycode == KEY_R:
+	if InputBindings.matches(key, "restart"):
 		get_tree().reload_current_scene()
 		return
 	if caught:
 		return
-	match key.physical_keycode:
-		KEY_W, KEY_UP:
-			_try_move(Vector2i.UP, key.shift_pressed)
-		KEY_D, KEY_RIGHT:
-			_try_move(Vector2i.RIGHT, key.shift_pressed)
-		KEY_S, KEY_DOWN:
-			_try_move(Vector2i.DOWN, key.shift_pressed)
-		KEY_A, KEY_LEFT:
-			_try_move(Vector2i.LEFT, key.shift_pressed)
-		KEY_E:
-			_try_interact()
-		KEY_SPACE:
-			_advance_turn(false)
+	if InputBindings.matches(key, "move_up") or key.physical_keycode == KEY_UP:
+		_try_move(Vector2i.UP, key.shift_pressed)
+	elif InputBindings.matches(key, "move_right") or key.physical_keycode == KEY_RIGHT:
+		_try_move(Vector2i.RIGHT, key.shift_pressed)
+	elif InputBindings.matches(key, "move_down") or key.physical_keycode == KEY_DOWN:
+		_try_move(Vector2i.DOWN, key.shift_pressed)
+	elif InputBindings.matches(key, "move_left") or key.physical_keycode == KEY_LEFT:
+		_try_move(Vector2i.LEFT, key.shift_pressed)
+	elif InputBindings.matches(key, "interact"):
+		_try_interact()
+	elif InputBindings.matches(key, "wait"):
+		_advance_turn(false)
 
 
 func _try_move(direction: Vector2i, dash_requested := false) -> void:
