@@ -28,7 +28,8 @@ const SCAN_DIRECTIONS: Array[Vector2i] = [
 ## Optional fixed patrol points in grid cells. When empty, targets are picked
 ## randomly from patrol_zone.
 @export var patrol_route: Array[Vector2i] = []
-@export_range(1, 12) var sight_range := 3
+@export_range(1, 12) var sight_range := 2
+@export_range(0.0, 1.0, 0.05) var random_chase_chance := 0.25
 @export_range(10.0, 360.0) var field_of_view_degrees := 90.0
 @export_range(0, 6) var hearing_range := 2
 @export_range(0, 6) var search_turns := 4
@@ -83,7 +84,7 @@ func take_turn(
 	target: Vector2i,
 	board: GridBoard,
 	player_moved := true,
-	player_facing := Vector2i.ZERO,
+	_player_facing := Vector2i.ZERO,
 	player_hidden := false
 ) -> void:
 	_board = board
@@ -91,10 +92,9 @@ func take_turn(
 	if not player_hidden and sees(target, board):
 		last_known_cell = target
 		_set_state(State.CHASE)
-		var chase_target := _choose_chase_target(
-			target, board, player_facing if player_moved else Vector2i.ZERO
-		)
-		_chase_step(chase_target, target, board)
+		if _random.randf() < random_chase_chance and _random_chase_step(target, board):
+			return
+		_chase_step(target, target, board)
 		return
 
 	if not player_hidden and hears(target, player_moved):
@@ -160,48 +160,19 @@ func get_state_name() -> String:
 	return "неизвестно"
 
 
-func _choose_chase_target(
-	target: Vector2i,
-	board: GridBoard,
-	player_facing: Vector2i
-) -> Vector2i:
-	if player_facing == Vector2i.ZERO:
-		return target
-	if maxi(absi(target.x - cell.x), absi(target.y - cell.y)) <= 1:
-		return target
-
-	var direct_steps := board.path_length(cell, target)
-	if direct_steps < 0:
-		return target
-
-	var best_target := target
-	var best_score := direct_steps
-	var forward := player_facing
-	var side := Vector2i(forward.y, -forward.x)
-	var candidates: Array[Vector2i] = [
-		target + forward,
-		target + forward * 2,
-		target + forward + side,
-		target + forward - side,
-		target + side,
-		target - side,
-	]
-
-	for candidate in candidates:
-		if candidate == target or candidate == cell:
-			continue
-		if not board.is_walkable(candidate):
-			continue
-		var goblin_steps := board.path_length(cell, candidate)
-		var player_steps := board.path_length(target, candidate)
-		if goblin_steps < 0 or player_steps < 0:
-			continue
-		var score := goblin_steps - player_steps
-		if score < best_score:
-			best_score = score
-			best_target = candidate
-
-	return best_target
+func _random_chase_step(player_cell: Vector2i, board: GridBoard) -> bool:
+	var options: Array[Vector2i] = []
+	for offset in SCAN_DIRECTIONS:
+		var destination := cell + offset
+		if destination != player_cell and board.is_walkable(destination):
+			options.append(destination)
+	if options.is_empty():
+		return false
+	var destination := options[_random.randi_range(0, options.size() - 1)]
+	next_patrol_cell = destination
+	face(destination - cell)
+	move_to(destination)
+	return true
 
 
 func _chase_step(move_target: Vector2i, player_cell: Vector2i, board: GridBoard) -> void:
