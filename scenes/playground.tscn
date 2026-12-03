@@ -44,6 +44,7 @@ layout = "########################################
 #......................................#
 #......................................#
 ########################################"
+button_links = Array[Dictionary]([{"button": Vector2i(7, 7), "door": Vector2i(16, 11)}])
 
 [node name="ColorSwitch" type="Node2D" parent="." unique_id=666454007]
 script = ExtResource("5_switch")

@@ -12,6 +12,9 @@ const COLORS := [
 var rows: Array[String] = []
 var selected := 1
 var dirty := false
+var links: Array[Dictionary] = []
+var linking := false
+var selected_button := Vector2i(-1, -1)
 
 @onready var canvas: Control = %Canvas
 @onready var status: Label = %Status
@@ -21,6 +24,7 @@ func _ready() -> void:
 	var packed := load(SCENE_PATH) as PackedScene
 	var scene := packed.instantiate()
 	rows.assign(scene.get_node("Board").layout.strip_edges().split("\n", false))
+	links.assign(scene.get_node("Board").button_links.duplicate(true))
 	scene.free()
 	canvas.custom_minimum_size = Vector2(rows[0].length() * TILE, rows.size() * TILE)
 	canvas.draw.connect(_draw_map)
@@ -30,6 +34,10 @@ func _ready() -> void:
 	%Palette.select(selected)
 	for entry in ["Дракон (2×2)", "Дверь", "Кнопка дверей", "Вентиляция", "Предмет"]:
 		%Palette.add_item(entry)
+	var link_button := Button.new()
+	link_button.text = "Связать кнопку и дверь"
+	%Save.get_parent().add_child(link_button)
+	link_button.pressed.connect(_start_linking)
 	_status("Выбери объект и рисуй мышью. Правая кнопка стирает.")
 
 
@@ -45,6 +53,11 @@ func _draw_map() -> void:
 			if symbol != "." and symbol != "#":
 				canvas.draw_string(font, rect.position + Vector2(6, 18), symbol,
 					HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.BLACK)
+	for link in links:
+		canvas.draw_line(Vector2(link.button * TILE) + Vector2.ONE * TILE / 2,
+			Vector2(link.door * TILE) + Vector2.ONE * TILE / 2, Color("#60e8ff"), 3)
+	if selected_button != Vector2i(-1, -1):
+		canvas.draw_rect(Rect2(Vector2(selected_button * TILE), Vector2.ONE * TILE), Color.WHITE, false, 2)
 
 
 func _map_input(event: InputEvent) -> void:
@@ -61,12 +74,35 @@ func _map_input(event: InputEvent) -> void:
 	var cell := Vector2i(event.position / TILE)
 	if cell.y < 0 or cell.y >= rows.size() or cell.x < 0 or cell.x >= rows[0].length():
 		return
+	if linking:
+		if not event is InputEventMouseButton or not event.pressed:
+			return
+		if erase:
+			links = links.filter(func(link): return link.button != cell)
+			dirty = true
+			selected_button = Vector2i(-1, -1)
+			canvas.queue_redraw()
+			_status("Связь кнопки удалена.")
+			return
+		if selected_button == Vector2i(-1, -1):
+			if rows[cell.y][cell.x] == "B":
+				selected_button = cell
+				_status("Теперь нажми на дверь.")
+		elif rows[cell.y][cell.x] == "X":
+			links = links.filter(func(link): return link.button != selected_button)
+			links.append({"button": selected_button, "door": cell})
+			selected_button = Vector2i(-1, -1)
+			dirty = true
+			_status("Связь создана. Выбери следующую кнопку.")
+		canvas.queue_redraw()
+		return
 	var value: String = "." if erase else SYMBOLS[selected]
 	if cell.x == 0 or cell.y == 0 or cell.x == rows[0].length() - 1 or cell.y == rows.size() - 1:
 		_status("Край карты оставляем закрытым стенами.")
 		return
 	if rows[cell.y][cell.x] == value:
 		return
+	links = links.filter(func(link): return link.button != cell and link.door != cell)
 	if value in ["P", "N", "D"]:
 		for y in range(rows.size()):
 			rows[y] = rows[y].replace(value, ".")
@@ -78,6 +114,16 @@ func _map_input(event: InputEvent) -> void:
 
 func _select(index: int) -> void:
 	selected = index
+	linking = false
+	selected_button = Vector2i(-1, -1)
+	canvas.queue_redraw()
+
+
+func _start_linking() -> void:
+	linking = not linking
+	selected_button = Vector2i(-1, -1)
+	canvas.queue_redraw()
+	_status("Режим связи: нажми кнопку, затем дверь. ПКМ на кнопке удаляет связь." if linking else "Режим рисования.")
 
 
 func _save() -> void:
@@ -102,6 +148,7 @@ func _save() -> void:
 	var packed := ResourceLoader.load(SCENE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
 	var scene := packed.instantiate(PackedScene.GEN_EDIT_STATE_MAIN)
 	scene.get_node("Board").layout = map
+	scene.get_node("Board").button_links = links.duplicate(true)
 	var output := PackedScene.new()
 	var result := output.pack(scene)
 	scene.free()

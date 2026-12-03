@@ -105,6 +105,9 @@ func _try_move(direction: Vector2i, dash_requested := false) -> void:
 	if _has_goblin(next_cell):
 		_catch_player()
 		return
+	if dragon != null and next_cell in dragon.next_cells(board):
+		_advance_turn(false)
+		return
 	if board.is_walkable(next_cell) and not _has_goblin(next_cell):
 		player.move_to(next_cell)
 		dash_steps_left = maxi(0, dash_steps_left - 1)
@@ -118,6 +121,8 @@ func _try_dash(direction: Vector2i) -> void:
 		return
 	var first := player.cell + direction
 	var second := first + direction
+	if dragon != null and (first in dragon.next_cells(board) or second in dragon.next_cells(board)):
+		return
 	if _has_goblin(first):
 		_catch_player()
 		return
@@ -157,9 +162,9 @@ func _try_interact() -> void:
 		switches[target].interact()
 		_advance_turn(false)
 	elif target in board.buttons:
-		_toggle_doors()
-	elif target in board.items:
-		board.items.erase(target)
+		_toggle_doors(target)
+	elif target in board.items or player.cell in board.items:
+		board.items.erase(target if target in board.items else player.cell)
 		inventory.append("Пазл %d" % (inventory.size() + 1))
 		board.queue_redraw()
 		_update_inventory()
@@ -176,6 +181,8 @@ func _use_vent(source: Vector2i) -> void:
 	if other < 0 or other >= board.vents.size():
 		return
 	var destination := board.vents[other]
+	if dragon != null and destination in dragon.next_cells(board):
+		return
 	if _has_goblin(destination):
 		_catch_player()
 		return
@@ -185,12 +192,21 @@ func _use_vent(source: Vector2i) -> void:
 	_advance_turn(true)
 
 
-func _toggle_doors() -> void:
-	if board.door_open:
-		for cell in board.doors:
+func _toggle_doors(button: Vector2i) -> void:
+	var target := Vector2i(-1, -1)
+	for link in board.button_links:
+		if link.get("button") == button:
+			target = link.get("door", target)
+			break
+	var chain := board.door_chain(target)
+	if chain.is_empty():
+		return
+	var opening := target not in board.open_doors
+	if not opening:
+		for cell in chain:
 			if cell == player.cell or _has_goblin(cell) or cell in board.dragon_cells:
 				return
-	board.set_door_state(not board.door_open)
+	board.set_door_state(chain, opening)
 	_advance_turn(false)
 
 

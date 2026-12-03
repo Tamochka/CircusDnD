@@ -13,30 +13,49 @@ func place_at(start: Vector2i, board: GridBoard) -> void:
 	position = GridBoard.center_of(cell)
 
 
-func take_turn(board: GridBoard, player_cell: Vector2i, player_hidden: bool, goblins: Array[GridGoblin]) -> void:
-	board.set_dragon_cells([])
-	var proposed := _footprint(cell + direction)
-	var blocked := false
+func next_direction(board: GridBoard) -> Vector2i:
+	for point in _footprint(cell + direction):
+		if board.is_wall(point):
+			return -direction
+	return direction
+
+
+func next_cells(board: GridBoard) -> Array[Vector2i]:
+	var proposed := _footprint(cell + next_direction(board))
 	for point in proposed:
-		if not board.is_walkable(point) or (not player_hidden and point == player_cell):
-			blocked = true
-		for goblin in goblins:
-			if goblin.cell == point:
-				blocked = true
-	if blocked:
-		direction = -direction
-		proposed = _footprint(cell + direction)
-		for point in proposed:
-			if not board.is_walkable(point) or (not player_hidden and point == player_cell):
-				board.set_dragon_cells(occupied)
-				queue_redraw()
-				return
-			for goblin in goblins:
-				if goblin.cell == point:
-					board.set_dragon_cells(occupied)
-					queue_redraw()
-					return
-	cell += direction
+		if board.is_wall(point) or (point not in occupied and not board.is_walkable(point)):
+			return occupied
+	return proposed
+
+
+func take_turn(board: GridBoard, player_cell: Vector2i, player_hidden: bool, goblins: Array[GridGoblin]) -> void:
+	var intended_direction := next_direction(board)
+	var proposed := next_cells(board)
+	var displaced: Dictionary = {}
+	for goblin in goblins:
+		if goblin.cell not in proposed:
+			continue
+		var found := false
+		for offset in [intended_direction, Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			var destination: Vector2i = goblin.cell + offset
+			if destination in proposed or destination == player_cell or not board.is_walkable(destination):
+				continue
+			var available := true
+			for other in goblins:
+				if other != goblin and (other.cell == destination or displaced.get(other) == destination):
+					available = false
+			if available:
+				displaced[goblin] = destination
+				found = true
+				break
+		if not found:
+			return
+	if not player_hidden and player_cell in proposed:
+		return
+	direction = intended_direction
+	for goblin in displaced:
+		goblin.move_to(displaced[goblin])
+	cell += direction if proposed != occupied else Vector2i.ZERO
 	occupied = proposed
 	board.set_dragon_cells(occupied)
 	position = GridBoard.center_of(cell)

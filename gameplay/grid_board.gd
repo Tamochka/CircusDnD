@@ -6,6 +6,7 @@ const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN,
 
 @export_multiline var layout: String
 @export var item_texture: Texture2D
+@export var button_links: Array[Dictionary] = []
 
 var bounds: Rect2i
 var player_start: Vector2i
@@ -18,7 +19,7 @@ var buttons: Array[Vector2i] = []
 var vents: Array[Vector2i] = []
 var items: Array[Vector2i] = []
 var dragon_start := Vector2i(-1, -1)
-var door_open := false
+var open_doors: Array[Vector2i] = []
 var dragon_cells: Array[Vector2i] = []
 
 var _rows: PackedStringArray
@@ -72,23 +73,43 @@ static func center_of(cell: Vector2i) -> Vector2:
 
 
 func is_wall(cell: Vector2i) -> bool:
-	return not bounds.has_point(cell) or _rows[cell.y][cell.x] == "#" or (cell in doors and not door_open)
+	return not bounds.has_point(cell) or _rows[cell.y][cell.x] == "#" or (cell in doors and cell not in open_doors)
 
 
 func is_walkable(cell: Vector2i) -> bool:
 	return bounds.has_point(cell) and not _paths.is_point_solid(cell)
 
 
-func set_door_state(open: bool) -> void:
-	door_open = open
-	for cell in doors:
-		_paths.set_point_solid(cell, not open)
+func door_chain(start: Vector2i) -> Array[Vector2i]:
+	var chain: Array[Vector2i] = []
+	if start not in doors:
+		return chain
+	var pending: Array[Vector2i] = [start]
+	while not pending.is_empty():
+		var current := pending.pop_back() as Vector2i
+		if current in chain:
+			continue
+		chain.append(current)
+		for direction in DIRECTIONS:
+			var neighbor := current + direction
+			if neighbor in doors and neighbor not in chain:
+				pending.append(neighbor)
+	return chain
+
+
+func set_door_state(cells: Array[Vector2i], open: bool) -> void:
+	for cell in cells:
+		if open and cell not in open_doors:
+			open_doors.append(cell)
+		elif not open:
+			open_doors.erase(cell)
+		_paths.set_point_solid(cell, not open or cell in dragon_cells)
 	queue_redraw()
 
 
 func set_dragon_cells(cells: Array[Vector2i]) -> void:
 	for cell in dragon_cells:
-		_paths.set_point_solid(cell, false)
+		_paths.set_point_solid(cell, cell in doors and cell not in open_doors)
 	dragon_cells = cells
 	for cell in dragon_cells:
 		_paths.set_point_solid(cell, true)
@@ -160,7 +181,7 @@ func _draw() -> void:
 			draw_rect(tile, Color("#383943"), false)
 			var cell := Vector2i(x, y)
 			if cell in doors:
-				if door_open:
+				if cell in open_doors:
 					draw_rect(tile.grow(-3), Color("#8b795b"), false, 2.0)
 				else:
 					draw_rect(tile.grow(-3), Color("#735a3c"))
