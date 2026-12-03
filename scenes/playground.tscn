@@ -55,11 +55,12 @@ speaker_id = "card_artist"
 display_name = "Карточный артист"
 portrait = ExtResource("9_portrait")
 portrait_rotation_degrees = -90.0
+portrait_crop = Rect2(0.23, 0.06, 0.61, 0.405)
 lines = PackedStringArray("Тише. За кулисами слышно каждый шаг.", "Ищешь алиби? Загляни ко мне после представления.")
 
 [node name="Chibi" type="Sprite2D" parent="CardArtist"]
-position = Vector2(0, -6)
-scale = Vector2(0.13, 0.13)
+position = Vector2(0, -8)
+scale = Vector2(0.16, 0.16)
 texture = ExtResource("8_chibi")
 
 [node name="Player" type="Node2D" parent="."]
@@ -75,7 +76,7 @@ starting_facing = Vector2i(-1, 0)
 patrol_zone = Rect2i(15, 5, 10, 13)
 
 [node name="Camera" type="Camera2D" parent="."]
-zoom = Vector2(2.125, 2.125)
+zoom = Vector2(2.875, 2.875)
 position_smoothing_enabled = true
 position_smoothing_speed = 10.0
 script = ExtResource("6_camera")

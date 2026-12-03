@@ -64,11 +64,11 @@ func _pick_patrol_step(board: GridBoard) -> Vector2i:
 func _draw() -> void:
 	super._draw()
 	if is_chasing:
-		draw_rect(Rect2(-13, -13, 26, 26), Color("#ff7474"), false, 2.0)
+		draw_rect(BODY_RECT.grow(1), Color("#ff7474"), false, 2.0)
 	elif next_patrol_cell != cell:
 		var forward := Vector2(next_patrol_cell - cell)
 		var side := forward.orthogonal()
 		var arrow := PackedVector2Array([
-			-forward * 4 + side * 5, forward * 5, -forward * 4 - side * 5
+			-forward * 5 + side * 7, forward * 7, -forward * 5 - side * 7
 		])
 		draw_polyline(arrow, Color("#111219"), 2.5, true)

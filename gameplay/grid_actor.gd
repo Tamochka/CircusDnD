@@ -1,6 +1,8 @@
 class_name GridActor
 extends Node2D
 
+const BODY_RECT := Rect2(-14, -14, 28, 28)
+
 @export var body_color := Color("#cdefff")
 @export var starting_facing := Vector2i.DOWN
 
@@ -28,4 +30,4 @@ func move_to(destination: Vector2i) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(-11, -11, 22, 22), body_color)
+	draw_rect(BODY_RECT, body_color)

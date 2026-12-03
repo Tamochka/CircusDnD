@@ -1,12 +1,14 @@
 class_name DialoguePanel
-extends PanelContainer
+extends Control
 
 signal closed
 
 var _lines: Array[Dictionary] = []
 var _line_index := 0
+var _portrait_crop: Rect2
 
 @onready var _portrait_frame: Control = %PortraitFrame
+@onready var _portrait_clip: Control = %PortraitClip
 @onready var _portrait: Sprite2D = %Portrait
 @onready var _speaker: Label = %Speaker
 @onready var _line: Label = %Line
@@ -19,12 +21,16 @@ func _ready() -> void:
 
 
 func open_dialogue(
-	lines: Array[Dictionary], portrait_texture: Texture2D = null, portrait_rotation_degrees := 0.0
+	lines: Array[Dictionary],
+	portrait_texture: Texture2D = null,
+	portrait_rotation_degrees := 0.0,
+	portrait_crop := Rect2(0.0, 0.0, 1.0, 0.55)
 ) -> void:
 	if lines.is_empty():
 		return
 	_lines = lines
 	_line_index = 0
+	_portrait_crop = portrait_crop
 	_portrait.texture = portrait_texture
 	_portrait.rotation_degrees = portrait_rotation_degrees
 	_portrait_frame.visible = portrait_texture != null
@@ -79,6 +85,14 @@ func _fit_portrait() -> void:
 		source_size.x * cosine + source_size.y * sine,
 		source_size.x * sine + source_size.y * cosine
 	)
-	var fit := _portrait_frame.size / rotated_size
-	_portrait.position = _portrait_frame.size / 2.0
-	_portrait.scale = Vector2.ONE * minf(fit.x, fit.y)
+	var crop_size := rotated_size * _portrait_crop.size
+	var fit := _portrait_frame.size / crop_size
+	var portrait_scale := minf(fit.x, fit.y)
+	var visible_size := crop_size * portrait_scale
+	_portrait_clip.size = visible_size
+	_portrait_clip.position = Vector2(
+		(_portrait_frame.size.x - visible_size.x) / 2.0,
+		_portrait_frame.size.y - visible_size.y
+	)
+	_portrait.position = (rotated_size * (Vector2(0.5, 0.5) - _portrait_crop.position)) * portrait_scale
+	_portrait.scale = Vector2.ONE * portrait_scale

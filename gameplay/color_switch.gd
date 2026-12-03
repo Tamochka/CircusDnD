@@ -16,4 +16,4 @@ func interact() -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(-10, -10, 20, 20), ON_COLOR if is_on else OFF_COLOR)
+	draw_rect(Rect2(-13, -13, 26, 26), ON_COLOR if is_on else OFF_COLOR)

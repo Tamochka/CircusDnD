@@ -9,6 +9,7 @@ var caught := false
 @onready var switch: ColorSwitch = $ColorSwitch
 @onready var npc: DialogueNPC = $CardArtist
 @onready var camera := $Camera
+@onready var hud: CanvasLayer = $HUD
 @onready var status: Label = $HUD/Panel/Margin/Rows/Status
 @onready var dialogue: DialoguePanel = $DialogueLayer/DialoguePanel
 
@@ -20,6 +21,7 @@ func _ready() -> void:
 	npc.position = GridBoard.center_of(board.npc_cell)
 	camera.start_at(player.position, Vector2(board.bounds.size) * GridBoard.TILE_SIZE)
 	goblin.plan_next_turn(player.cell, board)
+	dialogue.visibility_changed.connect(_update_hud_visibility)
 	_update_status()
 
 
@@ -70,6 +72,10 @@ func _advance_turn() -> void:
 	caught = goblin.cell == player.cell
 	camera.follow(player.position)
 	_update_status()
+
+
+func _update_hud_visibility() -> void:
+	hud.visible = not dialogue.visible
 
 
 func _update_status() -> void:
