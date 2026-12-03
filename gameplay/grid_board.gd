@@ -7,6 +7,8 @@ const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN,
 @export_multiline var layout: String
 @export var item_texture: Texture2D
 @export var button_links: Array[Dictionary] = []
+@export var vent_links: Array[Dictionary] = []
+@export var vent_links_configured := false
 
 var bounds: Rect2i
 var player_start: Vector2i
@@ -95,6 +97,24 @@ func door_chain(start: Vector2i) -> Array[Vector2i]:
 			if neighbor in doors and neighbor not in chain:
 				pending.append(neighbor)
 	return chain
+
+
+func vent_destination(source: Vector2i) -> Vector2i:
+	if vent_links_configured:
+		for link in vent_links:
+			var first: Vector2i = link.get("first", Vector2i(-1, -1))
+			var second: Vector2i = link.get("second", Vector2i(-1, -1))
+			if first in vents and second in vents:
+				if source == first:
+					return second
+				if source == second:
+					return first
+		return Vector2i(-1, -1)
+	var index := vents.find(source)
+	if index < 0:
+		return Vector2i(-1, -1)
+	var other := index + 1 if index % 2 == 0 else index - 1
+	return vents[other] if other < vents.size() else Vector2i(-1, -1)
 
 
 func set_door_state(cells: Array[Vector2i], open: bool) -> void:

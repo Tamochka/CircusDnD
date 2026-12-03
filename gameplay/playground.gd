@@ -176,11 +176,9 @@ func _try_interact() -> void:
 
 
 func _use_vent(source: Vector2i) -> void:
-	var index := board.vents.find(source)
-	var other := index + 1 if index % 2 == 0 else index - 1
-	if other < 0 or other >= board.vents.size():
+	var destination := board.vent_destination(source)
+	if destination == Vector2i(-1, -1):
 		return
-	var destination := board.vents[other]
 	if dragon != null and destination in dragon.next_cells(board):
 		return
 	if _has_goblin(destination):
@@ -224,6 +222,8 @@ func _enter_hideout(hideout: GridHideout) -> void:
 
 
 func _exit_hideout() -> void:
+	if not board.is_walkable(_hideout_exit):
+		return
 	if _has_goblin(_hideout_exit):
 		_catch_player()
 		return
@@ -249,7 +249,7 @@ func _advance_turn(player_moved := true) -> void:
 		occupied.append(goblin.cell)
 	var player_hidden := active_hideout != null
 	if dragon != null:
-		dragon.take_turn(board, player.cell, player_hidden, goblins)
+		dragon.take_turn(board, player, player_hidden, goblins)
 	if not player_hidden and _touches_goblin(player.cell):
 		_catch_player()
 		camera.follow(player.position)

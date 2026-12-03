@@ -28,9 +28,26 @@ func next_cells(board: GridBoard) -> Array[Vector2i]:
 	return proposed
 
 
-func take_turn(board: GridBoard, player_cell: Vector2i, player_hidden: bool, goblins: Array[GridGoblin]) -> void:
+func take_turn(board: GridBoard, player: GridActor, player_hidden: bool, goblins: Array[GridGoblin]) -> void:
 	var intended_direction := next_direction(board)
 	var proposed := next_cells(board)
+	var player_destination := player.cell
+	if not player_hidden and player.cell in proposed:
+		var found_player_space := false
+		for offset in [intended_direction, Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			var destination: Vector2i = player.cell + offset
+			if destination in proposed or not board.is_walkable(destination):
+				continue
+			var occupied_by_goblin := false
+			for goblin in goblins:
+				if goblin.cell == destination:
+					occupied_by_goblin = true
+			if not occupied_by_goblin:
+				player_destination = destination
+				found_player_space = true
+				break
+		if not found_player_space:
+			return
 	var displaced: Dictionary = {}
 	for goblin in goblins:
 		if goblin.cell not in proposed:
@@ -38,7 +55,7 @@ func take_turn(board: GridBoard, player_cell: Vector2i, player_hidden: bool, gob
 		var found := false
 		for offset in [intended_direction, Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
 			var destination: Vector2i = goblin.cell + offset
-			if destination in proposed or destination == player_cell or not board.is_walkable(destination):
+			if destination in proposed or (not player_hidden and destination == player_destination) or not board.is_walkable(destination):
 				continue
 			var available := true
 			for other in goblins:
@@ -50,9 +67,9 @@ func take_turn(board: GridBoard, player_cell: Vector2i, player_hidden: bool, gob
 				break
 		if not found:
 			return
-	if not player_hidden and player_cell in proposed:
-		return
 	direction = intended_direction
+	if player_destination != player.cell:
+		player.move_to(player_destination)
 	for goblin in displaced:
 		goblin.move_to(displaced[goblin])
 	cell += direction if proposed != occupied else Vector2i.ZERO

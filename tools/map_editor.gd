@@ -13,7 +13,9 @@ var rows: Array[String] = []
 var selected := 1
 var dirty := false
 var links: Array[Dictionary] = []
+var vent_links: Array[Dictionary] = []
 var linking := false
+var linking_vents := false
 var selected_button := Vector2i(-1, -1)
 
 @onready var canvas: Control = %Canvas
@@ -25,6 +27,17 @@ func _ready() -> void:
 	var scene := packed.instantiate()
 	rows.assign(scene.get_node("Board").layout.strip_edges().split("\n", false))
 	links.assign(scene.get_node("Board").button_links.duplicate(true))
+	var board: GridBoard = scene.get_node("Board")
+	if board.vent_links_configured:
+		vent_links.assign(board.vent_links.duplicate(true))
+	else:
+		var vents: Array[Vector2i] = []
+		for y in range(rows.size()):
+			for x in range(rows[y].length()):
+				if rows[y][x] == "V":
+					vents.append(Vector2i(x, y))
+		for index in range(0, vents.size() - 1, 2):
+			vent_links.append({"first": vents[index], "second": vents[index + 1]})
 	scene.free()
 	canvas.custom_minimum_size = Vector2(rows[0].length() * TILE, rows.size() * TILE)
 	canvas.draw.connect(_draw_map)
@@ -38,6 +51,10 @@ func _ready() -> void:
 	link_button.text = "Связать кнопку и дверь"
 	%Save.get_parent().add_child(link_button)
 	link_button.pressed.connect(_start_linking)
+	var vent_link_button := Button.new()
+	vent_link_button.text = "Связать вентиляции"
+	%Save.get_parent().add_child(vent_link_button)
+	vent_link_button.pressed.connect(_start_vent_linking)
 	_status("Выбери объект и рисуй мышью. Правая кнопка стирает.")
 
 
@@ -56,6 +73,9 @@ func _draw_map() -> void:
 	for link in links:
 		canvas.draw_line(Vector2(link.button * TILE) + Vector2.ONE * TILE / 2,
 			Vector2(link.door * TILE) + Vector2.ONE * TILE / 2, Color("#60e8ff"), 3)
+	for link in vent_links:
+		canvas.draw_line(Vector2(link.first * TILE) + Vector2.ONE * TILE / 2,
+			Vector2(link.second * TILE) + Vector2.ONE * TILE / 2, Color("#e878ff"), 3)
 	if selected_button != Vector2i(-1, -1):
 		canvas.draw_rect(Rect2(Vector2(selected_button * TILE), Vector2.ONE * TILE), Color.WHITE, false, 2)
 
@@ -96,6 +116,27 @@ func _map_input(event: InputEvent) -> void:
 			_status("Связь создана. Выбери следующую кнопку.")
 		canvas.queue_redraw()
 		return
+	if linking_vents:
+		if not event is InputEventMouseButton or not event.pressed:
+			return
+		if erase:
+			vent_links = vent_links.filter(func(link): return link.first != cell and link.second != cell)
+			selected_button = Vector2i(-1, -1)
+			dirty = true
+			_status("Связь вентиляции удалена.")
+		elif rows[cell.y][cell.x] == "V":
+			if selected_button == Vector2i(-1, -1):
+				selected_button = cell
+				_status("Теперь выбери вторую вентиляцию.")
+			elif selected_button != cell:
+				var first := selected_button
+				vent_links = vent_links.filter(func(link): return link.first != first and link.second != first and link.first != cell and link.second != cell)
+				vent_links.append({"first": first, "second": cell})
+				selected_button = Vector2i(-1, -1)
+				dirty = true
+				_status("Вентиляции связаны. Выбери следующую пару.")
+		canvas.queue_redraw()
+		return
 	var value: String = "." if erase else SYMBOLS[selected]
 	if cell.x == 0 or cell.y == 0 or cell.x == rows[0].length() - 1 or cell.y == rows.size() - 1:
 		_status("Край карты оставляем закрытым стенами.")
@@ -103,6 +144,7 @@ func _map_input(event: InputEvent) -> void:
 	if rows[cell.y][cell.x] == value:
 		return
 	links = links.filter(func(link): return link.button != cell and link.door != cell)
+	vent_links = vent_links.filter(func(link): return link.first != cell and link.second != cell)
 	if value in ["P", "N", "D"]:
 		for y in range(rows.size()):
 			rows[y] = rows[y].replace(value, ".")
@@ -115,15 +157,25 @@ func _map_input(event: InputEvent) -> void:
 func _select(index: int) -> void:
 	selected = index
 	linking = false
+	linking_vents = false
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
 
 
 func _start_linking() -> void:
 	linking = not linking
+	linking_vents = false
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
 	_status("Режим связи: нажми кнопку, затем дверь. ПКМ на кнопке удаляет связь." if linking else "Режим рисования.")
+
+
+func _start_vent_linking() -> void:
+	linking_vents = not linking_vents
+	linking = false
+	selected_button = Vector2i(-1, -1)
+	canvas.queue_redraw()
+	_status("Нажми две вентиляции для связи. ПКМ удаляет связь." if linking_vents else "Режим рисования.")
 
 
 func _save() -> void:
@@ -132,9 +184,6 @@ func _save() -> void:
 		if map.count(symbol) != 1:
 			_status("Нужен ровно один объект: " + symbol)
 			return
-	if map.count("V") % 2 != 0:
-		_status("Вентиляции должны быть парами.")
-		return
 	for y in range(rows.size()):
 		for x in range(rows[y].length()):
 			if rows[y][x] == "D":
@@ -149,6 +198,8 @@ func _save() -> void:
 	var scene := packed.instantiate(PackedScene.GEN_EDIT_STATE_MAIN)
 	scene.get_node("Board").layout = map
 	scene.get_node("Board").button_links = links.duplicate(true)
+	scene.get_node("Board").vent_links = vent_links.duplicate(true)
+	scene.get_node("Board").vent_links_configured = true
 	var output := PackedScene.new()
 	var result := output.pack(scene)
 	scene.free()
