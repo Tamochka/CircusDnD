@@ -467,7 +467,7 @@ func _delete_link_at(point: Vector2) -> void:
 
 func _save() -> void:
 	var map := "\n".join(rows)
-	for symbol in ["P", "N"]:
+	for symbol in ["P"]:
 		if map.count(symbol) != 1:
 			_status("Нужен ровно один объект: " + symbol)
 			return

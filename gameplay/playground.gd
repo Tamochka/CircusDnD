@@ -30,6 +30,8 @@ var _hideout_exit_direction := Vector2i.ZERO
 @onready var status: Label = $HUD/Panel/Margin/Rows/Status
 @onready var dialogue: DialoguePanel = $DialogueLayer/DialoguePanel
 
+var npcs: Array[DialogueNPC] = []
+
 
 func _ready() -> void:
 	KeyBindings.refresh()
@@ -80,12 +82,25 @@ func _ready() -> void:
 	hud.add_child(inventory_label)
 	_create_catch_overlay()
 	_update_inventory()
-	npc.position = GridBoard.center_of(board.npc_cell)
+	npcs = [npc]
+	while npcs.size() < board.npc_cells.size():
+		var added := npcs[0].duplicate() as DialogueNPC
+		add_child(added)
+		npcs.append(added)
+	while npcs.size() > maxi(1, board.npc_cells.size()):
+		var removed := npcs.pop_back() as DialogueNPC
+		removed.queue_free()
+	if board.npc_cells.is_empty():
+		npc.hide()
+	else:
+		for index in range(board.npc_cells.size()):
+			npcs[index].position = GridBoard.center_of(board.npc_cells[index])
+			npcs[index].show()
 	_configure_npc()
 	camera.start_at(player.position, Vector2(board.bounds.size) * GridBoard.TILE_SIZE)
 	dialogue.visibility_changed.connect(_update_hud_visibility)
 	$HUD/Panel/Margin/Rows/Controls.text = (
-		"%s/%s/%s/%s — шаг   Shift + направление — рывок   %s — действие   %s — ждать   %s — заново"
+		"%s/%s/%s/%s — шаг   Shift + направление — рывок   %s — действие   %s — ждать   %s — заново   %s — темп"
 		% [
 			OS.get_keycode_string(KeyBindings.key_for("move_up")),
 			OS.get_keycode_string(KeyBindings.key_for("move_left")),
@@ -125,29 +140,33 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if KeyBindings.matches(key, "restart"):
 		get_tree().reload_current_scene()
 		return
+	if KeyBindings.matches(key, "toggle_speed"):
+		KeyBindings.toggle_fast_mode()
+		_update_status()
+		return
 	if caught:
 		return
 	if active_hideout != null:
-		if KeyBindings.matches(key, "move_up") or key.physical_keycode == KEY_UP:
+		if KeyBindings.matches(key, "move_up"):
 			_select_hideout_exit(Vector2i.UP)
-		elif KeyBindings.matches(key, "move_right") or key.physical_keycode == KEY_RIGHT:
+		elif KeyBindings.matches(key, "move_right"):
 			_select_hideout_exit(Vector2i.RIGHT)
-		elif KeyBindings.matches(key, "move_down") or key.physical_keycode == KEY_DOWN:
+		elif KeyBindings.matches(key, "move_down"):
 			_select_hideout_exit(Vector2i.DOWN)
-		elif KeyBindings.matches(key, "move_left") or key.physical_keycode == KEY_LEFT:
+		elif KeyBindings.matches(key, "move_left"):
 			_select_hideout_exit(Vector2i.LEFT)
 		elif KeyBindings.matches(key, "interact"):
 			_try_interact()
 		elif KeyBindings.matches(key, "wait"):
 			_advance_turn(false)
 		return
-	if KeyBindings.matches(key, "move_up") or key.physical_keycode == KEY_UP:
+	if KeyBindings.matches(key, "move_up"):
 		_try_move(Vector2i.UP, key.shift_pressed)
-	elif KeyBindings.matches(key, "move_right") or key.physical_keycode == KEY_RIGHT:
+	elif KeyBindings.matches(key, "move_right"):
 		_try_move(Vector2i.RIGHT, key.shift_pressed)
-	elif KeyBindings.matches(key, "move_down") or key.physical_keycode == KEY_DOWN:
+	elif KeyBindings.matches(key, "move_down"):
 		_try_move(Vector2i.DOWN, key.shift_pressed)
-	elif KeyBindings.matches(key, "move_left") or key.physical_keycode == KEY_LEFT:
+	elif KeyBindings.matches(key, "move_left"):
 		_try_move(Vector2i.LEFT, key.shift_pressed)
 	elif KeyBindings.matches(key, "interact"):
 		_try_interact()
@@ -199,10 +218,10 @@ func _try_dash(direction: Vector2i) -> bool:
 
 func _is_movement_key(key: InputEventKey) -> bool:
 	return (
-		KeyBindings.matches(key, "move_up") or key.physical_keycode == KEY_UP
-		or KeyBindings.matches(key, "move_right") or key.physical_keycode == KEY_RIGHT
-		or KeyBindings.matches(key, "move_down") or key.physical_keycode == KEY_DOWN
-		or KeyBindings.matches(key, "move_left") or key.physical_keycode == KEY_LEFT
+		KeyBindings.matches(key, "move_up")
+		or KeyBindings.matches(key, "move_right")
+		or KeyBindings.matches(key, "move_down")
+		or KeyBindings.matches(key, "move_left")
 	)
 
 
@@ -270,12 +289,22 @@ func _try_interact() -> void:
 			_advance_turn(false)
 	elif target in board.vents or player.cell in board.vents:
 		_use_vent(target if target in board.vents else player.cell)
-	elif target == board.npc_cell:
-		_talk_to_npc()
+	elif target in board.npc_cells:
+		_talk_to_npc_at(target)
 
 
 func _talk_to_npc() -> void:
 	npc.interact(dialogue)
+
+
+func _talk_to_npc_at(cell: Vector2i) -> void:
+	var index := board.npc_cells.find(cell)
+	if index < 0 or index >= npcs.size():
+		return
+	if index == 0:
+		_talk_to_npc()
+	else:
+		npcs[index].interact(dialogue)
 
 
 func _collect_item(cell: Vector2i) -> bool:

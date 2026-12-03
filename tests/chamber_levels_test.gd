@@ -35,7 +35,12 @@ func action(name: String) -> void:
 
 # Each token is a direction with an optional repeat count, e.g. "up right:3".
 func walk(route: String) -> void:
-	var keys := {"up": KEY_UP, "right": KEY_RIGHT, "down": KEY_DOWN, "left": KEY_LEFT}
+	var keys := {
+		"up": bindings.key_for("move_up"),
+		"right": bindings.key_for("move_right"),
+		"down": bindings.key_for("move_down"),
+		"left": bindings.key_for("move_left"),
+	}
 	for token in route.split(" "):
 		var parts := token.split(":")
 		var direction := parts[0].trim_prefix("dash-")
@@ -193,6 +198,13 @@ func sandbox() -> void:
 func finish_transition() -> void:
 	await process_frame
 	await process_frame
+
+
+func open_levels_for_test(menu) -> void:
+	# Skip the decorative fly-in; level navigation is the behavior under test.
+	menu._inside_circus = true
+	menu._transitioning = false
+	menu._show_levels()
 
 
 func _run() -> void:

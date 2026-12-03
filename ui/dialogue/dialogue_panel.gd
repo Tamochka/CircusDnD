@@ -50,7 +50,7 @@ func _input(event: InputEvent) -> void:
 	if key.physical_keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		_close()
-	elif KeyBindings.matches(key, "interact") or key.physical_keycode in [KEY_ENTER, KEY_SPACE]:
+	elif KeyBindings.matches(key, "interact"):
 		get_viewport().set_input_as_handled()
 		_advance()
 

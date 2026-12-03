@@ -19,6 +19,7 @@ var goblin_starts: Array[Vector2i] = []
 var hideout_cells: Array[Vector2i] = []
 var switch_cells: Array[Vector2i] = []
 var npc_cell := Vector2i(-1, -1)
+var npc_cells: Array[Vector2i] = []
 var exit_cell := Vector2i(-1, -1)
 var exit_open := false
 var doors: Array[Vector2i] = []
@@ -66,7 +67,9 @@ func _ready() -> void:
 					switch_cells.append(cell)
 					_paths.set_point_solid(cell)
 				"N":
-					npc_cell = cell
+					npc_cells.append(cell)
+					if npc_cell == Vector2i(-1, -1):
+						npc_cell = cell
 					_paths.set_point_solid(cell)
 				"D":
 					dragon_start = cell
@@ -80,6 +83,8 @@ func _ready() -> void:
 					vents.append(cell)
 				"I":
 					items.append(cell)
+	for error in validate_configuration():
+		push_error("GridBoard: " + error)
 	queue_redraw()
 
 
@@ -87,6 +92,62 @@ func _fail_layout(message: String) -> void:
 	push_error(message)
 	_rows = PackedStringArray()
 	bounds = Rect2i()
+
+
+func validate_configuration() -> PackedStringArray:
+	var errors := PackedStringArray()
+	for index in range(button_links.size()):
+		var link: Dictionary = button_links[index]
+		var button := _vector_field(link, "button")
+		var door := _vector_field(link, "door")
+		if button not in buttons:
+			errors.append("button_links[%d] points to a non-button cell." % index)
+		if door_chain(door).is_empty():
+			errors.append("button_links[%d] points to a non-door cell." % index)
+
+	var used_vents: Array[Vector2i] = []
+	for index in range(vent_links.size()):
+		var link: Dictionary = vent_links[index]
+		var first := _vector_field(link, "first")
+		var second := _vector_field(link, "second")
+		if first not in vents or second not in vents or first == second:
+			errors.append("vent_links[%d] must connect two different vent cells." % index)
+			continue
+		if first in used_vents or second in used_vents:
+			errors.append("vent_links[%d] reuses a vent already paired elsewhere." % index)
+		used_vents.append(first)
+		used_vents.append(second)
+
+	for index in range(goblin_routes.size()):
+		var route: Dictionary = goblin_routes[index]
+		var start := _vector_field(route, "start")
+		if start not in goblin_starts:
+			errors.append("goblin_routes[%d] has no matching goblin start." % index)
+		for point in route.get("points", []):
+			if not point is Vector2i or not bounds.has_point(point) or is_wall(point):
+				errors.append("goblin_routes[%d] contains an invalid waypoint." % index)
+
+	for index in range(events.size()):
+		var event: Dictionary = events[index]
+		var trigger := str(event.get("trigger", ""))
+		var action := str(event.get("action", ""))
+		var source := _vector_field(event, "source")
+		var target := _vector_field(event, "target")
+		if trigger not in ["item_picked", "door_opened"]:
+			errors.append("events[%d] has an unknown trigger." % index)
+		if action not in ["spawn_item", "open_doors"]:
+			errors.append("events[%d] has an unknown action." % index)
+		if not bounds.has_point(source) or not bounds.has_point(target):
+			errors.append("events[%d] points outside the map." % index)
+		elif action == "open_doors" and door_chain(target).is_empty():
+			errors.append("events[%d] tries to open a non-door cell." % index)
+
+	return errors
+
+
+func _vector_field(data: Dictionary, key: String) -> Vector2i:
+	var value = data.get(key, Vector2i(-1, -1))
+	return value if value is Vector2i else Vector2i(-1, -1)
 
 
 static func center_of(cell: Vector2i) -> Vector2:
