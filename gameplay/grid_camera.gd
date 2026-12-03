@@ -9,6 +9,7 @@ var _pan: Tween
 
 
 func _ready() -> void:
+	zoom = Vector2(2.45, 2.45)
 	get_viewport().size_changed.connect(_fit_map_after_resize)
 
 
