@@ -90,9 +90,6 @@ func _fit_portrait() -> void:
 	var portrait_scale := minf(fit.x, fit.y)
 	var visible_size := crop_size * portrait_scale
 	_portrait_clip.size = visible_size
-	_portrait_clip.position = Vector2(
-		(_portrait_frame.size.x - visible_size.x) / 2.0,
-		_portrait_frame.size.y - visible_size.y
-	)
+	_portrait_clip.position = _portrait_frame.size - visible_size
 	_portrait.position = (rotated_size * (Vector2(0.5, 0.5) - _portrait_crop.position)) * portrait_scale
 	_portrait.scale = Vector2.ONE * portrait_scale

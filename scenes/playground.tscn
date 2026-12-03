@@ -77,8 +77,6 @@ patrol_zone = Rect2i(15, 5, 10, 13)
 
 [node name="Camera" type="Camera2D" parent="."]
 zoom = Vector2(2.875, 2.875)
-position_smoothing_enabled = true
-position_smoothing_speed = 10.0
 script = ExtResource("6_camera")
 
 [node name="HUD" type="CanvasLayer" parent="."]
