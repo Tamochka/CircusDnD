@@ -27,6 +27,10 @@ func _ready() -> void:
 	inventory_label.reparent(rows, false)
 	inventory_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	objective = Label.new()
+	objective.add_theme_color_override("font_color", Color("f4dfbd"))
+	objective.add_theme_font_size_override("font_size", 17)
+	objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	objective.custom_minimum_size.x = 500
 	rows.add_child(objective)
 	$HUD/Panel/Margin/Rows/Controls.text += "   Esc — меню"
 	_show_objective()

@@ -117,6 +117,9 @@ func _make_shell(title: String) -> VBoxContainer:
 	var area := _poster_content_rect()
 	content.position = area.position
 	content.size = area.size
+	if title == "УПРАВЛЕНИЕ":
+		content.position.y -= 50
+		content.size.y += 100
 	content.alignment = BoxContainer.ALIGNMENT_CENTER
 	content.add_theme_constant_override("separation", 12)
 	content.theme = $Front/Invitation.theme
@@ -221,15 +224,15 @@ func _open_level(index: int) -> void:
 
 
 func _show_options() -> void:
-	var shell := _make_shell("OPTION")
+	var shell := _make_shell("НАСТРОЙКИ")
 	var music := Label.new()
-	music.text = "Музыка   —   [плейсхолдер]"
+	music.text = "Музыка — скоро"
 	music.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	music.add_theme_font_size_override("font_size", 24)
 	music.add_theme_color_override("font_color", INK_MUTED)
 	shell.add_child(music)
 	var sounds := Label.new()
-	sounds.text = "Звуки   —   [плейсхолдер]"
+	sounds.text = "Звуки — скоро"
 	sounds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sounds.add_theme_font_size_override("font_size", 24)
 	sounds.add_theme_color_override("font_color", INK_MUTED)
@@ -242,7 +245,7 @@ func _show_options() -> void:
 	speed_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	speed_hint.add_theme_color_override("font_color", INK_MUTED)
 	shell.add_child(speed_hint)
-	var rebind := _button("Перебиндить кнопки", _show_keybinds)
+	var rebind := _button("Управление", _show_keybinds)
 	shell.add_child(rebind)
 	shell.add_child(_button("Назад", _show_main))
 	speed.grab_focus()
@@ -258,7 +261,7 @@ func _toggle_fast_mode() -> void:
 
 
 func _show_keybinds() -> void:
-	var shell := _make_shell("ПЕРЕБИНД КНОПОК")
+	var shell := _make_shell("УПРАВЛЕНИЕ")
 	var hint := Label.new()
 	hint.text = "Нажми действие, затем клавишу. Esc — отмена."
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -268,7 +271,7 @@ func _show_keybinds() -> void:
 	action_buttons.clear()
 	for action in ACTIONS:
 		var row := HBoxContainer.new()
-		row.custom_minimum_size = Vector2(1, 40)
+		row.custom_minimum_size = Vector2(1, 32)
 		var name_label := Label.new()
 		name_label.text = action.name
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -276,7 +279,8 @@ func _show_keybinds() -> void:
 		name_label.add_theme_color_override("font_color", INK)
 		row.add_child(name_label)
 		var button := _button("", _begin_rebind.bind(action.id))
-		button.custom_minimum_size = Vector2(240, 40)
+		button.custom_minimum_size = Vector2(190, 32)
+		button.add_theme_font_size_override("font_size", 19)
 		row.add_child(button)
 		action_buttons[action.id] = button
 		shell.add_child(row)

@@ -123,19 +123,19 @@ theme_override_styles/normal = SubResource("RedInk")
 theme_override_styles/hover = SubResource("DarkInk")
 theme_override_colors/font_color = Color(1, 0.9, 0.74, 1)
 theme_override_colors/font_focus_color = Color(1, 0.9, 0.74, 1)
-text = "Play"
+text = "Войти в цирк"
 
 [node name="Options" type="Button" parent="Front/Invitation"]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 54)
 mouse_default_cursor_shape = 2
-text = "Option"
+text = "Настройки"
 
 [node name="Exit" type="Button" parent="Front/Invitation"]
 layout_mode = 2
 custom_minimum_size = Vector2(0, 54)
 mouse_default_cursor_shape = 2
-text = "Exit"
+text = "Выход"
 
 [connection signal="pressed" from="Front/Invitation/Play" to="." method="_show_levels"]
 [connection signal="pressed" from="Front/Invitation/Options" to="." method="_show_options"]

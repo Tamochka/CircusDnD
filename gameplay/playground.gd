@@ -80,6 +80,7 @@ func _ready() -> void:
 	inventory_label.size = Vector2(360, 40)
 	inventory_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hud.add_child(inventory_label)
+	_style_hud()
 	_create_catch_overlay()
 	_update_inventory()
 	npcs = [npc]
@@ -112,6 +113,27 @@ func _ready() -> void:
 		]
 	)
 	_update_status()
+
+
+func _style_hud() -> void:
+	var panel: PanelContainer = $HUD/Panel
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Color(0.105, 0.055, 0.075, 0.93)
+	frame.border_color = Color(0.63, 0.45, 0.28, 0.9)
+	frame.set_border_width_all(1)
+	frame.set_corner_radius_all(7)
+	frame.shadow_color = Color(0.02, 0.01, 0.02, 0.4)
+	frame.shadow_size = 6
+	panel.add_theme_stylebox_override("panel", frame)
+	panel.offset_left = 24
+	panel.offset_top = 24
+	status.add_theme_color_override("font_color", Color("f4dfbd"))
+	status.add_theme_font_size_override("font_size", 17)
+	inventory_label.add_theme_color_override("font_color", Color("e1b775"))
+	inventory_label.add_theme_font_size_override("font_size", 16)
+	var controls: Label = $HUD/Panel/Margin/Rows/Controls
+	controls.add_theme_color_override("font_color", Color("c9ad99"))
+	controls.add_theme_font_size_override("font_size", 15)
 
 
 func _configure_npc() -> void:

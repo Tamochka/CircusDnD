@@ -3,16 +3,18 @@
 [ext_resource type="Script" path="res://ui/dialogue/dialogue_panel.gd" id="1_dialogue"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dialogue"]
-bg_color = Color(0.075, 0.076, 0.095, 0.97)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.37, 0.36, 0.39, 1)
-corner_radius_top_left = 18
-corner_radius_top_right = 18
-corner_radius_bottom_right = 18
-corner_radius_bottom_left = 18
+bg_color = Color(0.11, 0.055, 0.075, 0.97)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.69, 0.51, 0.33, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+shadow_color = Color(0.02, 0.01, 0.02, 0.55)
+shadow_size = 12
 
 [node name="DialoguePanel" type="Control"]
 visible = false
@@ -76,7 +78,7 @@ theme_override_constants/separation = 14
 [node name="Speaker" type="Label" parent="Box/Margin/Text"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.77, 0.65, 1)
+theme_override_colors/font_color = Color(0.94, 0.72, 0.43, 1)
 theme_override_font_sizes/font_size = 31
 
 [node name="Line" type="Label" parent="Box/Margin/Text"]
