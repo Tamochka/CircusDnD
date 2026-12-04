@@ -31,7 +31,8 @@ static func key_for(action: String) -> int:
 
 
 static func matches(event: InputEventKey, action: String) -> bool:
-	return event.physical_keycode == key_for(action)
+	var arrows := {"move_up": KEY_UP, "move_down": KEY_DOWN, "move_left": KEY_LEFT, "move_right": KEY_RIGHT}
+	return event.physical_keycode == key_for(action) or (arrows.has(action) and event.physical_keycode == arrows[action])
 
 
 static func set_key(action: String, keycode: int) -> void:

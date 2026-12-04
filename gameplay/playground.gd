@@ -15,6 +15,7 @@ var active_hideout: GridHideout
 var dragon: GridDragon
 var inventory: Array[String] = []
 var inventory_label: Label
+var inventory_icons: HBoxContainer
 var proximity_turns: Dictionary = {}
 var catch_overlay: Control
 
@@ -80,6 +81,13 @@ func _ready() -> void:
 	inventory_label.size = Vector2(360, 40)
 	inventory_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hud.add_child(inventory_label)
+	inventory_label.hide()
+	inventory_icons = HBoxContainer.new()
+	inventory_icons.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	inventory_icons.position = Vector2(-80, 24)
+	inventory_icons.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	inventory_icons.add_theme_constant_override("separation", 6)
+	hud.add_child(inventory_icons)
 	_style_hud()
 	_create_catch_overlay()
 	_update_inventory()
@@ -132,6 +140,7 @@ func _style_hud() -> void:
 	inventory_label.add_theme_color_override("font_color", Color("e1b775"))
 	inventory_label.add_theme_font_size_override("font_size", 16)
 	var controls: Label = $HUD/Panel/Margin/Rows/Controls
+	controls.hide()
 	controls.add_theme_color_override("font_color", Color("c9ad99"))
 	controls.add_theme_font_size_override("font_size", 15)
 
@@ -402,7 +411,26 @@ func _toggle_doors(button: Vector2i) -> void:
 
 
 func _update_inventory() -> void:
-	inventory_label.text = "Инвентарь: " + (", ".join(inventory) if not inventory.is_empty() else "пусто")
+	for child in inventory_icons.get_children():
+		child.queue_free()
+	inventory_icons.visible = not inventory.is_empty()
+	for item in inventory:
+		var slot := PanelContainer.new()
+		slot.custom_minimum_size = Vector2(56, 56)
+		slot.tooltip_text = item
+		var frame := StyleBoxFlat.new()
+		frame.bg_color = Color("1b0e13")
+		frame.border_color = Color("b08a54")
+		frame.set_border_width_all(2)
+		frame.set_corner_radius_all(5)
+		frame.set_content_margin_all(5)
+		slot.add_theme_stylebox_override("panel", frame)
+		var icon := TextureRect.new()
+		icon.texture = board.item_texture
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		slot.add_child(icon)
+		inventory_icons.add_child(slot)
 
 
 func _enter_hideout(hideout: GridHideout) -> void:
@@ -500,4 +528,4 @@ func _update_status() -> void:
 	var dash_state := "готов" if dash_steps_left == 0 else "шагов: %d" % dash_steps_left
 	if catch_overlay != null:
 		catch_overlay.visible = caught
-	status.text = "Ход %d  ·  Рывок: %s  ·  %s" % [turns, dash_state, state]
+	status.text = "Ход %d  ·  Рывок: %s" % [turns, dash_state]

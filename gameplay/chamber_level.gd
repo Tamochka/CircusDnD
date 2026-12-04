@@ -27,6 +27,7 @@ func _ready() -> void:
 	inventory_label.reparent(rows, false)
 	inventory_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	objective = Label.new()
+	objective.visible = false
 	objective.add_theme_color_override("font_color", Color("f4dfbd"))
 	objective.add_theme_font_size_override("font_size", 17)
 	objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

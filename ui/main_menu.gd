@@ -181,11 +181,12 @@ func _fly_into_circus() -> void:
 	art.pivot_offset = Vector2(430, 520)
 	var fade: ColorRect = $Front/Transition
 	fade.show()
+	fade.color = Color(1.0, 0.96, 0.86, 0.0)
 	fade.color.a = 0.0
 	_bg_tween = create_tween()
 	_bg_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	_bg_tween.tween_property(art, "scale", Vector2(2.2, 2.2), 0.9)
-	_bg_tween.tween_property(fade, "color:a", 1.0, 0.25)
+	_bg_tween.parallel().tween_property(fade, "color:a", 1.0, 0.9)
 	await _bg_tween.finished
 	_inside_circus = true
 	art.texture = load("res://assets/menu/interior_schedule.png")
