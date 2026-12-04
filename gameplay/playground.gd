@@ -15,6 +15,8 @@ var hideouts: Dictionary[Vector2i, GridHideout] = {}
 var switches: Dictionary[Vector2i, ColorSwitch] = {}
 var active_hideout: GridHideout
 var dragon: GridDragon
+var _dragon_spawn_pending := false
+var _random := RandomNumberGenerator.new()
 var inventory: Array[String] = []
 var inventory_label: Label
 var inventory_icons: HBoxContainer
@@ -38,6 +40,7 @@ var npcs: Array[DialogueNPC] = []
 
 func _ready() -> void:
 	KeyBindings.refresh()
+	_random.randomize()
 	player.place_at(board.player_start)
 	goblins.assign($Goblins.get_children())
 	while goblins.size() < board.goblin_starts.size():
@@ -73,10 +76,9 @@ func _ready() -> void:
 		item.position = GridBoard.center_of(board.switch_cells[index])
 		switches[board.switch_cells[index]] = item
 	switch.visible = not switches.is_empty()
-	if board.dragon_start != Vector2i(-1, -1):
-		dragon = GridDragon.new()
-		add_child(dragon)
-		dragon.place_at(board.dragon_start, board)
+	if board.dragon_start != Vector2i(-1, -1) and _random.randf() < board.dragon_spawn_chance:
+		_dragon_spawn_pending = true
+		_try_spawn_dragon()
 	inventory_label = Label.new()
 	inventory_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	inventory_label.position = Vector2(-380, 12)
@@ -524,6 +526,7 @@ func _refresh_pressure_doors() -> void:
 
 
 func _advance_turn(player_moved := true) -> void:
+	var dragon_spawned := _try_spawn_dragon()
 	_refresh_pressure_doors()
 	turns += 1
 	var player_facing := player.facing if player_moved else Vector2i.ZERO
@@ -531,7 +534,7 @@ func _advance_turn(player_moved := true) -> void:
 	for goblin in goblins:
 		occupied.append(goblin.cell)
 	var player_hidden := active_hideout != null
-	if dragon != null:
+	if dragon != null and not dragon_spawned:
 		var previous_player_cell := player.cell
 		dragon.take_turn(board, player, player_hidden, goblins)
 		if player.cell != previous_player_cell:
@@ -558,6 +561,25 @@ func _advance_turn(player_moved := true) -> void:
 			proximity_turns.erase(goblin)
 	camera.follow(player.position)
 	_update_status()
+
+
+func _try_spawn_dragon() -> bool:
+	if not _dragon_spawn_pending or dragon != null or not _dragon_start_hidden():
+		return false
+	dragon = GridDragon.new()
+	add_child(dragon)
+	dragon.set_route(board.dragon_route)
+	dragon.place_at(board.dragon_start, board)
+	_dragon_spawn_pending = false
+	return true
+
+
+func _dragon_start_hidden() -> bool:
+	if board.dragon_start == Vector2i(-1, -1) or active_hideout != null:
+		return true
+	var delta := board.dragon_start - player.cell
+	var outside_view := maxi(absi(delta.x), absi(delta.y)) > 8
+	return outside_view or not board.has_clear_sight(player.cell, board.dragon_start)
 
 
 func _update_hud_visibility() -> void:

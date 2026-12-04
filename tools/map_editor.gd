@@ -30,6 +30,7 @@ var plate_links: Array[Dictionary] = []
 var link_kind := "button"
 var vent_links: Array[Dictionary] = []
 var goblin_routes: Array[Dictionary] = []
+var dragon_route: Array[Vector2i] = []
 var patrol_avoid: Array[Vector2i] = []
 var patrol_forbidden: Array[Vector2i] = []
 var zone_mode := 0
@@ -39,6 +40,7 @@ var linking := false
 var linking_vents := false
 var deleting_links := false
 var editing_route := false
+var editing_dragon_route := false
 var event_mode := ""
 var route_start := Vector2i(-1, -1)
 var selected_button := Vector2i(-1, -1)
@@ -147,6 +149,7 @@ func _load_level(index: int) -> void:
 	links.assign(board.button_links.duplicate(true))
 	plate_links.assign(board.plate_links.duplicate(true))
 	goblin_routes.assign(board.goblin_routes.duplicate(true))
+	dragon_route.assign(board.dragon_route)
 	patrol_avoid.assign(board.patrol_avoid)
 	patrol_forbidden.assign(board.patrol_forbidden)
 	events.assign(board.events.duplicate(true))
@@ -182,6 +185,7 @@ func _load_level(index: int) -> void:
 	linking_vents = false
 	deleting_links = false
 	editing_route = false
+	editing_dragon_route = false
 	event_mode = ""
 	selected_button = Vector2i(-1, -1)
 	zone_mode = 0
@@ -230,6 +234,18 @@ func _draw_map() -> void:
 					Vector2(point * TILE) + Vector2.ONE * TILE / 2, Color("#9bff83"), 2)
 			canvas.draw_circle(Vector2(point * TILE) + Vector2.ONE * TILE / 2, 4, Color("#9bff83"))
 			previous = point
+	if not dragon_route.is_empty():
+		var previous_dragon: Vector2i = dragon_route[0]
+		for y in range(rows.size()):
+			for x in range(rows[y].length()):
+				if rows[y][x] == "D":
+					previous_dragon = Vector2i(x, y)
+					break
+		for point in dragon_route:
+			canvas.draw_line(Vector2(previous_dragon * TILE) + Vector2.ONE * TILE / 2,
+				Vector2(point * TILE) + Vector2.ONE * TILE / 2, Color("#ff7d9c"), 3)
+			canvas.draw_circle(Vector2(point * TILE) + Vector2.ONE * TILE / 2, 5, Color("#ff7d9c"))
+			previous_dragon = point
 	if selected_button != Vector2i(-1, -1):
 		canvas.draw_rect(Rect2(Vector2(selected_button * TILE), Vector2.ONE * TILE), Color.WHITE, false, 2)
 
@@ -270,6 +286,10 @@ func _map_input(event: InputEvent) -> void:
 	if editing_route:
 		if event is InputEventMouseButton and event.pressed:
 			_edit_route(cell, erase)
+		return
+	if editing_dragon_route:
+		if event is InputEventMouseButton and event.pressed:
+			_edit_dragon_route(cell, erase)
 		return
 	if deleting_links:
 		if event is InputEventMouseButton and event.pressed and draw:
@@ -341,6 +361,7 @@ func _map_input(event: InputEvent) -> void:
 	plate_links = plate_links.filter(func(link): return link.plate != cell and link.door != cell)
 	vent_links = vent_links.filter(func(link): return link.first != cell and link.second != cell)
 	goblin_routes = goblin_routes.filter(func(route): return route.start != cell and cell not in route.points)
+	dragon_route = dragon_route.filter(func(point): return point != cell)
 	events = events.filter(func(event): return event.source != cell and event.target != cell)
 	if value in ["P", "N", "D"]:
 		for y in range(rows.size()):
@@ -360,6 +381,7 @@ func _select(index: int) -> void:
 	linking_vents = false
 	deleting_links = false
 	editing_route = false
+	editing_dragon_route = false
 	event_mode = ""
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
@@ -391,6 +413,7 @@ func _start_linking() -> void:
 	linking_vents = false
 	deleting_links = false
 	editing_route = false
+	editing_dragon_route = false
 	event_mode = ""
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
@@ -412,6 +435,7 @@ func _start_vent_linking() -> void:
 	linking = false
 	deleting_links = false
 	editing_route = false
+	editing_dragon_route = false
 	event_mode = ""
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
@@ -425,6 +449,7 @@ func _start_deleting_links() -> void:
 	linking = false
 	linking_vents = false
 	editing_route = false
+	editing_dragon_route = false
 	event_mode = ""
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
@@ -435,6 +460,7 @@ func _start_route_editing() -> void:
 	zone_mode = 0
 	zone_select.select(0)
 	editing_route = not editing_route
+	editing_dragon_route = false
 	linking = false
 	linking_vents = false
 	deleting_links = false
@@ -445,6 +471,21 @@ func _start_route_editing() -> void:
 	_status("Выбери гоблина, затем точки маршрута. ПКМ удаляет маршрут." if editing_route else "Режим рисования.")
 
 
+func _start_dragon_route_editing() -> void:
+	zone_mode = 0
+	zone_select.select(0)
+	editing_dragon_route = not editing_dragon_route
+	editing_route = false
+	linking = false
+	linking_vents = false
+	deleting_links = false
+	event_mode = ""
+	route_start = Vector2i(-1, -1)
+	selected_button = route_start
+	canvas.queue_redraw()
+	_status("Выбери D, затем точки маршрута дракона. Маршрут зациклится." if editing_dragon_route else "Режим рисования.")
+
+
 func _start_event_linking(trigger: String) -> void:
 	zone_mode = 0
 	zone_select.select(0)
@@ -453,6 +494,7 @@ func _start_event_linking(trigger: String) -> void:
 	linking_vents = false
 	deleting_links = false
 	editing_route = false
+	editing_dragon_route = false
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
 	var source_name := "предмет" if event_mode == "item_picked" else "кнопку"
@@ -509,6 +551,38 @@ func _edit_route(cell: Vector2i, erase: bool) -> void:
 		dirty = true
 		_status("Точка добавлена. Ещё точка или другой гоблин; ПКМ по гоблину сбрасывает маршрут.")
 	canvas.queue_redraw()
+
+
+func _edit_dragon_route(cell: Vector2i, erase: bool) -> void:
+	if erase:
+		if route_start == cell or cell in dragon_route:
+			dragon_route = dragon_route.filter(func(point): return point != cell)
+			route_start = Vector2i(-1, -1) if route_start == cell else route_start
+			selected_button = route_start
+			dirty = true
+			_status("Точка маршрута дракона удалена.")
+	elif rows[cell.y][cell.x] == "D":
+		route_start = cell
+		selected_button = cell
+		dragon_route.clear()
+		dirty = true
+		_status("Нажимай клетки по порядку. Маршрут дракона зациклится.")
+	elif route_start != Vector2i(-1, -1) and _dragon_origin_is_clear(cell):
+		if not dragon_route.has(cell):
+			dragon_route.append(cell)
+			dirty = true
+			_status("Точка маршрута дракона добавлена.")
+	canvas.queue_redraw()
+
+
+func _dragon_origin_is_clear(origin: Vector2i) -> bool:
+	for offset in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.ONE]:
+		var point: Vector2i = origin + offset
+		if point.y < 0 or point.y >= rows.size() or point.x < 0 or point.x >= rows[0].length():
+			return false
+		if rows[point.y][point.x] not in [".", "V", "I", "M", "T", "D"]:
+			return false
+	return true
 
 
 func _delete_link_at(point: Vector2) -> void:
@@ -600,6 +674,7 @@ func _save() -> void:
 	scene.get_node("Board").vent_links = vent_links.duplicate(true)
 	scene.get_node("Board").vent_links_configured = true
 	scene.get_node("Board").goblin_routes = goblin_routes.duplicate(true)
+	scene.get_node("Board").dragon_route.assign(dragon_route)
 	scene.get_node("Board").patrol_avoid.assign(patrol_avoid)
 	scene.get_node("Board").patrol_forbidden.assign(patrol_forbidden)
 	scene.get_node("Board").events = events.duplicate(true)

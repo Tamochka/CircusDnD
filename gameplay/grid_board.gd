@@ -18,6 +18,8 @@ const BUTTON_COLOR := Color("#f5c542")
 @export var goblin_routes: Array[Dictionary] = []
 @export var patrol_avoid: Array[Vector2i] = []
 @export var patrol_forbidden: Array[Vector2i] = []
+@export var dragon_route: Array[Vector2i] = []
+@export_range(0.0, 1.0, 0.01) var dragon_spawn_chance := 0.1
 @export var events: Array[Dictionary] = []
 @export var npc_type := ""
 
@@ -147,6 +149,13 @@ func validate_configuration() -> PackedStringArray:
 		for point in route.get("points", []):
 			if not point is Vector2i or not bounds.has_point(point) or is_wall(point):
 				errors.append("goblin_routes[%d] contains an invalid waypoint." % index)
+	if dragon_spawn_chance < 0.0 or dragon_spawn_chance > 1.0:
+		errors.append("dragon_spawn_chance must be between 0 and 1.")
+	if not dragon_route.is_empty() and dragon_start == Vector2i(-1, -1):
+		errors.append("dragon_route requires a D start cell.")
+	for index in range(dragon_route.size()):
+		if not _dragon_origin_is_clear(dragon_route[index]):
+			errors.append("dragon_route[%d] does not have a free 2×2 footprint." % index)
 
 	for index in range(events.size()):
 		var event: Dictionary = events[index]
@@ -164,6 +173,14 @@ func validate_configuration() -> PackedStringArray:
 			errors.append("events[%d] tries to open a non-door cell." % index)
 
 	return errors
+
+
+func _dragon_origin_is_clear(origin: Vector2i) -> bool:
+	for offset in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.ONE]:
+		var point: Vector2i = origin + offset
+		if not bounds.has_point(point) or is_wall(point):
+			return false
+	return true
 
 
 func _vector_field(data: Dictionary, key: String) -> Vector2i:
