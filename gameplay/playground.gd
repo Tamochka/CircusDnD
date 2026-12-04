@@ -221,6 +221,7 @@ func _try_move(direction: Vector2i, dash_requested := false) -> void:
 		return
 	if board.is_walkable(next_cell) and not _has_goblin(next_cell):
 		player.move_to(next_cell)
+		_collect_item_on_entry(next_cell)
 		dash_steps_left = maxi(0, dash_steps_left - 1)
 		_advance_turn(true)
 	else:
@@ -243,6 +244,8 @@ func _try_dash(direction: Vector2i) -> bool:
 	if not board.is_walkable(second):
 		return false
 	player.move_to(second)
+	_collect_item_on_entry(first)
+	_collect_item_on_entry(second)
 	dash_steps_left = DASH_RECHARGE_STEPS
 	_advance_turn(true)
 	return true
@@ -322,6 +325,11 @@ func _talk_to_npc_at(cell: Vector2i) -> void:
 		npcs[index].interact(dialogue)
 
 
+func _collect_item_on_entry(cell: Vector2i) -> void:
+	if cell in board.items:
+		_collect_item(cell)
+
+
 func _collect_item(cell: Vector2i) -> bool:
 	_store_item(cell, "Пазл %d" % (inventory.size() + 1))
 	return true
@@ -363,6 +371,7 @@ func _use_vent(source: Vector2i) -> void:
 	var facing := player.facing
 	player.move_to(destination)
 	player.face(facing)
+	_collect_item_on_entry(destination)
 	_advance_turn(true)
 
 
@@ -448,6 +457,7 @@ func _exit_hideout() -> void:
 	active_hideout.set_occupied(false)
 	active_hideout = null
 	player.move_to(_hideout_exit)
+	_collect_item_on_entry(_hideout_exit)
 	player.show()
 	_advance_turn(true)
 

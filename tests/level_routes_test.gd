@@ -88,15 +88,15 @@ func run():
     check(game.board.is_walkable(Vector2i(7,8)),'first gate opened')
     press_button(Vector2i(11,7))
     check(game.board.is_walkable(Vector2i(14,8)),'second gate opened')
-    if approach(Vector2i(18,8),'key'):
-     game._try_interact()
+    travel([Vector2i(18,8)],'key')
+    check(game.item_name in game.inventory,'key picked up on entry')
     press_button(Vector2i(11,7))
     check(game.board.is_walkable(Vector2i(7,8)),'return gate opened')
    'magician':
     vent(Vector2i(9,9))
     vent(Vector2i(10,2))
-    if approach(Vector2i(20,3),'ace'):
-     game._try_interact()
+    travel([Vector2i(20,3)],'ace')
+    check(game.item_name in game.inventory,'ace picked up on entry')
     vent(Vector2i(15,6))
     vent(Vector2i(3,6))
   check(game.item_name in game.inventory,'quest item in inventory')

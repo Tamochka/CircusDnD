@@ -75,9 +75,6 @@ func _collect_item(cell: Vector2i) -> bool:
 	if npc.visible and not requested:
 		_show_objective()
 		return false
-	if item_in_cabinet and active_hideout == null:
-		_show_objective("Открой дверцу шкафа. ")
-		return false
 	_store_item(cell, item_name)
 	_show_objective()
 	return true
