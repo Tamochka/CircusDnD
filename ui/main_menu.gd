@@ -98,8 +98,8 @@ func _make_shell(title: String) -> VBoxContainer:
 		art.texture = load("res://assets/menu/interior_schedule.png")
 		art.scale = Vector2.ONE
 		content = VBoxContainer.new()
-		content.position = Vector2(335, 260)
-		content.size = Vector2(610, 300)
+		content.position = Vector2(365, 205)
+		content.size = Vector2(550, 300)
 		content.alignment = BoxContainer.ALIGNMENT_CENTER
 		content.add_theme_constant_override("separation", 3)
 		content.theme = $Front/Invitation.theme
@@ -156,6 +156,7 @@ func _show_main() -> void:
 		_bg_tween.kill()
 	art.texture = load("res://assets/menu/underground_circus.png")
 	art.scale = Vector2.ONE
+	art.position = Vector2.ZERO
 	art.pivot_offset = Vector2.ZERO
 	$Front/Invitation.show()
 	content = $Front/Invitation
@@ -181,7 +182,9 @@ func _fly_into_circus() -> void:
 	_transitioning = true
 	$Front/Invitation.hide()
 	var art: TextureRect = $Front/Illustration
-	art.pivot_offset = Vector2(430, 520)
+	# The lit doorway in the 1280×720 artwork; move it to the viewport centre.
+	var entrance := Vector2(380, 535)
+	art.pivot_offset = entrance
 	var fade: ColorRect = $Front/Transition
 	fade.show()
 	fade.color = Color(1.0, 0.96, 0.86, 0.0)
@@ -189,6 +192,7 @@ func _fly_into_circus() -> void:
 	_bg_tween = create_tween()
 	_bg_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	_bg_tween.tween_property(art, "scale", Vector2(2.2, 2.2), 0.9)
+	_bg_tween.parallel().tween_property(art, "position", Vector2(640, 360) - entrance, 0.9)
 	_bg_tween.parallel().tween_property(fade, "color:a", 1.0, 0.9)
 	await _bg_tween.finished
 	_inside_circus = true
