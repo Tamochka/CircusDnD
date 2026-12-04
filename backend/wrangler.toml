@@ -1,0 +1,11 @@
+name = "circusdnd-dialogue-backend"
+main = "worker.mjs"
+compatibility_date = "2026-12-04"
+
+[vars]
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+GROQ_MODEL = "qwen/qwen3.8-27b"
+GROQ_TIMEOUT_MS = "30000"
+
+[observability]
+enabled = true

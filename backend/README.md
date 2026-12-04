@@ -29,6 +29,51 @@ Backend слушает `http://127.0.0.1:8787`.
 1000 запросов в день, 8000 токенов в минуту и 200000 токенов в день. При `429`
 игра оставляет задачу retryable и может предложить fallback.
 
+## Деплой в Cloudflare Workers
+
+Cloudflare Worker не требует держать компьютер или отдельную виртуальную машину
+включёнными. Worker принимает запросы игры и хранит Groq-ключ в зашифрованном
+secret binding.
+
+1. Установить Wrangler и войти в Cloudflare:
+
+```sh
+cd backend
+npx wrangler@latest login
+```
+
+2. Загрузить ключ только в Cloudflare Secrets:
+
+```sh
+npx wrangler@latest secret put GROQ_API_KEY
+```
+
+3. Опубликовать Worker:
+
+```sh
+npx wrangler@latest deploy
+```
+
+После деплоя Cloudflare покажет URL вида
+`https://circusdnd-dialogue-backend.<account>.workers.dev`. Для Godot нужен полный
+endpoint:
+
+```text
+https://circusdnd-dialogue-backend.<account>.workers.dev/v1/dialogue/generate
+```
+
+Перед подключением игры можно проверить состояние Worker:
+
+```sh
+curl https://circusdnd-dialogue-backend.<account>.workers.dev/healthz
+```
+
+Для локального запуска Worker используется `npm run worker:dev`. Конфигурация
+лежит в `wrangler.toml`, а секреты локальной разработки — в `.dev.vars`;
+оба варианта уже добавлены в `.gitignore`.
+
+Ограничения бесплатного тарифа и secrets: [Cloudflare Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Cloudflare Workers secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
+
 ## Тесты
 
 ```sh
