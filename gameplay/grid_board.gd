@@ -2,6 +2,7 @@ class_name GridBoard
 extends Node2D
 
 const TILE_SIZE := 32
+const VENT_COLOR := Color("#66c6d6")
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 @export_multiline var layout: String
 @export var item_texture: Texture2D
@@ -372,7 +373,7 @@ func _draw() -> void:
 				draw_circle(tile.get_center(), 12, Color("#52684a"))
 				draw_circle(tile.get_center() + Vector2(-4, -3), 4, Color("#788760"))
 			elif cell in vents:
-				draw_rect(tile.grow(-5), Color("#66c6d6"), false, 3.0)
+				draw_rect(tile.grow(-5), VENT_COLOR, false, 3.0)
 			elif cell in items:
 				if item_texture:
 					draw_texture_rect(item_texture, tile.grow(-3), false)
