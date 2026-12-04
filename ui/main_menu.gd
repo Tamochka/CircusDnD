@@ -1,7 +1,7 @@
 extends Control
 
 const KeyBindings = preload("res://gameplay/input_bindings.gd")
-const USER_MAPS_DIRECTORY := "user://maps"
+const UserMaps = preload("res://gameplay/user_maps.gd")
 
 var content: VBoxContainer
 var rebinding_action := ""
@@ -11,6 +11,8 @@ var _inside_circus := false
 var _transitioning := false
 var _maps_note: Button
 var _maps_pin: Label
+var _map_import_dialog: FileDialog
+var _map_status: Label
 
 # Зум фона в сторону афиши, чтобы подменю помещалось на ней.
 const POSTER_PIVOT := Vector2(1085, 365)
@@ -168,12 +170,22 @@ func _button(text: String, callback: Callable) -> Button:
 
 
 func _show_main() -> void:
-	_inside_circus = false
-	_transitioning = false
+	if _transitioning:
+		return
+	if _inside_circus:
+		_fly_out_of_circus()
+		return
+	if content != null and content != $Front/Invitation:
+		_transitioning = true
+		var submenu := content
+		_bg_tween = create_tween()
+		_bg_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_bg_tween.tween_property(submenu, "modulate:a", 0.0, 0.18)
+		_bg_tween.parallel().tween_property($Front/Illustration, "scale", Vector2.ONE, 0.35)
+		await _bg_tween.finished
+		_transitioning = false
 	_clear_content()
 	var art: TextureRect = $Front/Illustration
-	if _bg_tween != null and _bg_tween.is_valid():
-		_bg_tween.kill()
 	art.texture = load("res://assets/menu/underground_circus.png")
 	art.scale = Vector2.ONE
 	art.position = Vector2.ZERO
@@ -181,7 +193,45 @@ func _show_main() -> void:
 	$Front/Invitation.show()
 	content = $Front/Invitation
 	$Accent.hide()
+	$Front/Invitation/Play.grab_focus()
+
+
+func _fly_out_of_circus() -> void:
+	if _transitioning:
+		return
+	_transitioning = true
+	_clear_content()
+	var art: TextureRect = $Front/Illustration
+	var fade: ColorRect = $Front/Transition
+	var entrance := Vector2(380, 535)
+	fade.show()
+	fade.color = Color(1.0, 0.96, 0.86, 0.0)
+
+	_bg_tween = create_tween()
+	_bg_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_bg_tween.tween_property(art, "scale", Vector2(2.2, 2.2), 0.3)
+	_bg_tween.parallel().tween_property(fade, "color:a", 1.0, 0.3)
+	await _bg_tween.finished
+
+	_inside_circus = false
+	art.texture = load("res://assets/menu/underground_circus.png")
+	art.pivot_offset = entrance
+	art.position = Vector2(640, 360) - entrance
+	art.scale = Vector2(2.2, 2.2)
 	$Front/Invitation.show()
+
+	_bg_tween = create_tween()
+	_bg_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_bg_tween.tween_property(art, "scale", Vector2.ONE, 0.9)
+	_bg_tween.parallel().tween_property(art, "position", Vector2.ZERO, 0.9)
+	_bg_tween.parallel().tween_property(fade, "color:a", 0.0, 0.75)
+	await _bg_tween.finished
+
+	art.pivot_offset = Vector2.ZERO
+	fade.hide()
+	_transitioning = false
+	content = $Front/Invitation
+	$Accent.hide()
 	$Front/Invitation/Play.grab_focus()
 
 
@@ -358,9 +408,15 @@ func _show_user_maps() -> void:
 		empty.add_theme_color_override("font_color", INK_MUTED)
 		list.add_child(empty)
 	for path in maps:
-		var map_button := _button(path.get_file().get_basename().replace("_", " "), _open_level_path.bind(path))
+		var map_button := _button(path.get_file().get_basename().replace("_", " "), _open_user_map.bind(path))
 		map_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		list.add_child(map_button)
+	_map_status = Label.new()
+	_map_status.add_theme_color_override("font_color", INK_MUTED)
+	_map_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_map_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	shell.add_child(_map_status)
+	var import_button := _button("Импортировать карту", _choose_map_import)
 	var create := _button("Создать карту", _open_map_editor)
 	create.add_theme_stylebox_override("normal", _maps_paper_style())
 	var back := _button("Назад", _show_levels)
@@ -368,24 +424,56 @@ func _show_user_maps() -> void:
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
 	actions.add_theme_constant_override("separation", 8)
 	shell.add_child(actions)
-	for button in [create, back]:
-		button.custom_minimum_size = Vector2(230, 38)
-		button.add_theme_font_size_override("font_size", 17)
+	for button in [import_button, create, back]:
+		button.custom_minimum_size = Vector2(168, 38)
+		button.add_theme_font_size_override("font_size", 16)
 		actions.add_child(button)
 	create.grab_focus()
 
 
 func _user_map_paths() -> Array[String]:
-	var paths: Array[String] = []
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(USER_MAPS_DIRECTORY))
-	var directory := DirAccess.open(USER_MAPS_DIRECTORY)
-	if directory == null:
-		return paths
-	for filename in directory.get_files():
-		if filename.ends_with(".tscn"):
-			paths.append(USER_MAPS_DIRECTORY.path_join(filename))
-	paths.sort()
-	return paths
+	return UserMaps.paths()
+
+
+func _open_user_map(path: String) -> void:
+	var packed := UserMaps.playable(path)
+	if packed == null:
+		_map_status.text = "Не удалось прочитать карту."
+		return
+	var error := get_tree().change_scene_to_packed(packed)
+	if error != OK:
+		_map_status.text = "Не удалось запустить карту: " + error_string(error)
+
+
+func _choose_map_import() -> void:
+	if _map_import_dialog == null:
+		_map_import_dialog = FileDialog.new()
+		_map_import_dialog.access = FileDialog.ACCESS_FILESYSTEM
+		_map_import_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+		_map_import_dialog.add_filter("*.circusmap", "Карты CircusDnD")
+		_map_import_dialog.file_selected.connect(_import_user_map)
+		add_child(_map_import_dialog)
+	_map_import_dialog.popup_centered_ratio(0.7)
+
+
+func _import_user_map(source: String) -> void:
+	if UserMaps.read_map(source).is_empty():
+		_map_status.text = "Не удалось прочитать файл карты."
+		return
+	var error := UserMaps.ensure_directory()
+	if error != OK:
+		_map_status.text = "Не удалось создать папку рядом с игрой: " + error_string(error)
+		return
+	var target := UserMaps.directory().path_join(source.get_file())
+	if FileAccess.file_exists(target):
+		_map_status.text = "Карта с таким именем уже существует."
+		return
+	error = DirAccess.copy_absolute(source, target)
+	if error != OK:
+		_map_status.text = "Не удалось импортировать карту: " + error_string(error)
+		return
+	_show_user_maps()
+	_map_status.text = "Карта импортирована."
 
 
 func _open_map_editor() -> void:
