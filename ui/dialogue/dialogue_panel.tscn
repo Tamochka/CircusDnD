@@ -43,7 +43,7 @@ layout_mode = 1
 anchor_left = 0.52
 anchor_top = 0.03
 anchor_right = 0.96
-anchor_bottom = 0.60
+anchor_bottom = 0.63
 mouse_filter = 2
 
 [node name="PortraitClip" type="Control" parent="PortraitFrame"]
