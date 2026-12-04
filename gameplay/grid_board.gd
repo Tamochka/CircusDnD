@@ -354,9 +354,8 @@ func _draw() -> void:
 		for x in range(bounds.size.x):
 			var tile := Rect2(Vector2(x, y) * TILE_SIZE, Vector2.ONE * TILE_SIZE)
 			var cell := Vector2i(x, y)
-			# Repeat the supplied 2x2-cell floor tile across every walkable cell.
-			var floor_region := Rect2(Vector2(x % 2, y % 2) * TILE_SIZE, tile.size)
-			draw_texture_rect_region(FLOOR_TILE, tile, floor_region)
+			# Fit the supplied 2x2 pattern inside every walkable cell.
+			draw_texture_rect(FLOOR_TILE, tile, false)
 			if _rows[y][x] == "#":
 				# The atlas contains a left cap, a middle and a right cap.
 				var left_wall := x > 0 and _rows[y][x - 1] == "#"
