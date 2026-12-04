@@ -190,10 +190,10 @@ func _fit_portrait() -> void:
 		return
 	_fit_sprite(_portrait)
 	if _shadow_portrait.texture != null:
-		_fit_sprite(_shadow_portrait, 0.58)
+		_fit_sprite(_shadow_portrait)
 
 
-func _fit_sprite(sprite: Sprite2D, size_multiplier := 1.0) -> void:
+func _fit_sprite(sprite: Sprite2D) -> void:
 	var source_size := sprite.texture.get_size()
 	var angle := sprite.rotation
 	var cosine := absf(cos(angle))
@@ -204,7 +204,7 @@ func _fit_sprite(sprite: Sprite2D, size_multiplier := 1.0) -> void:
 	)
 	var crop_size := rotated_size * _portrait_crop.size
 	var fit := _portrait_frame.size / crop_size
-	var portrait_scale := minf(fit.x, fit.y) * size_multiplier
+	var portrait_scale := minf(fit.x, fit.y)
 	var visible_size := crop_size * portrait_scale
 	if sprite == _portrait:
 		_portrait_clip.size = visible_size
