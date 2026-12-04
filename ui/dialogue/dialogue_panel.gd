@@ -34,6 +34,7 @@ const PORTRAIT_ENTRY_RATIO := 0.32
 func _ready() -> void:
 	_next.pressed.connect(_advance)
 	_portrait_frame.resized.connect(_fit_portrait)
+	_portrait_frame.clip_contents = true
 
 
 func open_dialogue(
@@ -55,7 +56,7 @@ func open_dialogue(
 	_shadow_portrait.rotation_degrees = portrait_rotation_degrees
 	_shadow_portrait.texture = _shadow_portrait_texture
 	_shadow_portrait.visible = _entrance_reveal_pending
-	_shadow_portrait.modulate = Color(0.38, 0.36, 0.42, 1.0)
+	_shadow_portrait.modulate = Color.WHITE
 	_show_line()
 	show()
 	_fit_portrait()
@@ -189,10 +190,10 @@ func _fit_portrait() -> void:
 		return
 	_fit_sprite(_portrait)
 	if _shadow_portrait.texture != null:
-		_fit_sprite(_shadow_portrait)
+		_fit_sprite(_shadow_portrait, 0.58)
 
 
-func _fit_sprite(sprite: Sprite2D) -> void:
+func _fit_sprite(sprite: Sprite2D, size_multiplier := 1.0) -> void:
 	var source_size := sprite.texture.get_size()
 	var angle := sprite.rotation
 	var cosine := absf(cos(angle))
@@ -203,10 +204,14 @@ func _fit_sprite(sprite: Sprite2D) -> void:
 	)
 	var crop_size := rotated_size * _portrait_crop.size
 	var fit := _portrait_frame.size / crop_size
-	var portrait_scale := minf(fit.x, fit.y)
+	var portrait_scale := minf(fit.x, fit.y) * size_multiplier
 	var visible_size := crop_size * portrait_scale
 	if sprite == _portrait:
 		_portrait_clip.size = visible_size
 		_portrait_clip.position = (_portrait_frame.size - visible_size) * 0.5
-	sprite.position = (rotated_size * (Vector2(0.5, 0.5) - _portrait_crop.position)) * portrait_scale
+	if sprite == _portrait:
+		sprite.position = (rotated_size * (Vector2(0.5, 0.5) - _portrait_crop.position)) * portrait_scale
+	else:
+		sprite.position = (_portrait_clip.size - visible_size) * 0.5
+		sprite.position += (rotated_size * (Vector2(0.5, 0.5) - _portrait_crop.position)) * portrait_scale
 	sprite.scale = Vector2.ONE * portrait_scale
