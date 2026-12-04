@@ -18,7 +18,7 @@ const MechanismArt = preload("res://gameplay/mechanism_art.gd")
 const DoorArt = preload("res://gameplay/door_art.gd")
 const WALL_AUTOTILE := preload("res://assets/world/wall_autotile.png")
 const TILE := 24
-const SYMBOLS := [".", "#", "H", "G", "P", "S", "N", "D", "X", "B", "V", "I", "E", "M", "T", "1", "2", "3"]
+const SYMBOLS := [".", "#", "H", "G", "P", "S", "N", "D", "F", "X", "B", "V", "I", "E", "M", "T", "1", "2", "3"]
 const COLORS := [
 	Color("#20212a"), Color("#777985"), Color("#f38bb7"), Color("#edb561"),
 	Color("#bcecff"), Color("#eb4d57"), Color("#bda5ff"), Color("#a9424b"),
@@ -36,6 +36,7 @@ var vent_links: Array[Dictionary] = []
 var portal_switch_links: Array[Dictionary] = []
 var goblin_routes: Array[Dictionary] = []
 var dragon_route: Array[Vector2i] = []
+var dragon_spawn_point := Vector2i(-1, -1)
 var patrol_avoid: Array[Vector2i] = []
 var patrol_forbidden: Array[Vector2i] = []
 var zone_mode := 0
@@ -122,7 +123,7 @@ func _ready() -> void:
 	%Palette.item_selected.connect(_select)
 	%Save.pressed.connect(_save)
 	%Palette.select(selected)
-	for entry in ["Дракон (2×2)", "Дверь · случайная", "Кнопка дверей", "Вентиляция", "Предмет", "Выход", "Паутина", "Нажимная плита"]:
+	for entry in ["Дракон (2×2)", "Точка спавна дракона", "Дверь · случайная", "Кнопка дверей", "Вентиляция", "Предмет", "Выход", "Паутина", "Нажимная плита"]:
 		%Palette.add_item(entry)
 	for door_name in DoorArt.NAMES.values():
 		%Palette.add_item("Дверь · " + door_name)
@@ -362,6 +363,7 @@ func _create_new_map() -> void:
 	board.portal_switch_links.clear()
 	board.goblin_routes.clear()
 	board.dragon_route.clear()
+	board.dragon_spawn_point = Vector2i(-1, -1)
 	board.patrol_avoid.clear()
 	board.patrol_forbidden.clear()
 	board.events.clear()
@@ -1108,6 +1110,8 @@ func _apply_resize() -> void:
 		kept_routes.append({"start": route.start, "points": points})
 	goblin_routes = kept_routes
 	dragon_route = dragon_route.filter(func(point): return _in_bounds(point, width, height))
+	if not _in_bounds(dragon_spawn_point, width, height):
+		dragon_spawn_point = Vector2i(-1, -1)
 	selected_button = Vector2i(-1, -1)
 	dirty = true
 	_refresh_canvas()
@@ -1121,6 +1125,11 @@ func _cells_of(source: Array[String], symbol: String) -> Array[Vector2i]:
 			if source[y][x] == symbol:
 				found.append(Vector2i(x, y))
 	return found
+
+
+func _find_cell(symbol: String) -> Vector2i:
+	var found := _cells_of(rows, symbol)
+	return found[0] if not found.is_empty() else Vector2i(-1, -1)
 
 
 func _replace_cell(line: String, x: int, symbol: String) -> String:
@@ -1165,6 +1174,7 @@ func _snapshot() -> Dictionary:
 		"portal_switch_links": portal_switch_links.duplicate(true),
 		"goblin_routes": goblin_routes.duplicate(true),
 		"dragon_route": dragon_route.duplicate(),
+		"dragon_spawn_point": dragon_spawn_point,
 		"patrol_avoid": patrol_avoid.duplicate(),
 		"patrol_forbidden": patrol_forbidden.duplicate(),
 		"events": events.duplicate(true),
@@ -1191,6 +1201,7 @@ func _restore(state: Dictionary) -> void:
 	portal_switch_links.assign(state.get("portal_switch_links", []).duplicate(true))
 	goblin_routes.assign(state.goblin_routes.duplicate(true))
 	dragon_route.assign(state.get("dragon_route", []))
+	dragon_spawn_point = state.get("dragon_spawn_point", Vector2i(-1, -1))
 	patrol_avoid.assign(state.patrol_avoid)
 	patrol_forbidden.assign(state.patrol_forbidden)
 	events.assign(state.events.duplicate(true))
@@ -1349,6 +1360,7 @@ func _load_level(index: int) -> void:
 		return
 	var board: GridBoard = scene.get_node("Board")
 	rows.assign(board.layout.strip_edges().split("\n", false))
+	dragon_spawn_point = _find_cell("F")
 	links.assign(board.button_links.duplicate(true))
 	plate_links.assign(board.plate_links.duplicate(true))
 	goblin_routes.assign(board.goblin_routes.duplicate(true))
@@ -1421,24 +1433,12 @@ func _draw_map() -> void:
 		canvas.draw_rect(Rect2(Vector2(cell * TILE), Vector2.ONE * TILE), Color(0.95, 0.7, 0.15, 0.38))
 	for cell in patrol_forbidden:
 		canvas.draw_rect(Rect2(Vector2(cell * TILE), Vector2.ONE * TILE), Color(0.25, 0.75, 0.95, 0.45))
-
-
-func _wall_region(cell: Vector2i) -> Rect2:
-	var mask := 0
-	if _is_wall(cell + Vector2i.UP):
-		mask |= 1
-	if _is_wall(cell + Vector2i.RIGHT):
-		mask |= 2
-	if _is_wall(cell + Vector2i.DOWN):
-		mask |= 4
-	if _is_wall(cell + Vector2i.LEFT):
-		mask |= 8
-	var atlas_cell: Vector2i = GridBoard.WALL_MASK_CELLS.get(mask, Vector2i.ZERO)
-	return Rect2(atlas_cell * GridBoard.WALL_TILE_SIZE, Vector2.ONE * GridBoard.WALL_TILE_SIZE)
-
-
-func _is_wall(cell: Vector2i) -> bool:
-	return cell.y >= 0 and cell.y < rows.size() and cell.x >= 0 and cell.x < rows[cell.y].length() and rows[cell.y][cell.x] == "#"
+	for y in range(rows.size()):
+		for x in range(rows[y].length()):
+			if rows[y][x] == "F":
+				var center := Vector2(Vector2i(x, y) * TILE) + Vector2.ONE * TILE / 2
+				canvas.draw_circle(center, TILE * 0.32, Color(1.0, 0.75, 0.22, 0.5))
+				canvas.draw_arc(center, TILE * 0.32, 0.0, TAU, 20, Color("#ffe08a"), 2.0)
 	for link in links:
 		canvas.draw_line(Vector2(link.button * TILE) + Vector2.ONE * TILE / 2,
 			Vector2(link.door * TILE) + Vector2.ONE * TILE / 2, Color("#60e8ff"), 3)
@@ -1467,12 +1467,7 @@ func _is_wall(cell: Vector2i) -> bool:
 			canvas.draw_circle(Vector2(point * TILE) + Vector2.ONE * TILE / 2, 4, Color("#9bff83"))
 			previous = point
 	if not dragon_route.is_empty():
-		var previous_dragon: Vector2i = dragon_route[0]
-		for y in range(rows.size()):
-			for x in range(rows[y].length()):
-				if rows[y][x] == "D":
-					previous_dragon = Vector2i(x, y)
-					break
+		var previous_dragon := _dragon_route_anchor()
 		for point in dragon_route:
 			canvas.draw_line(Vector2(previous_dragon * TILE) + Vector2.ONE * TILE / 2,
 				Vector2(point * TILE) + Vector2.ONE * TILE / 2, Color("#ff7d9c"), 3)
@@ -1480,6 +1475,33 @@ func _is_wall(cell: Vector2i) -> bool:
 			previous_dragon = point
 	if selected_button != Vector2i(-1, -1):
 		canvas.draw_rect(Rect2(Vector2(selected_button * TILE), Vector2.ONE * TILE), Color.WHITE, false, 2)
+
+
+func _wall_region(cell: Vector2i) -> Rect2:
+	var mask := 0
+	if _is_wall(cell + Vector2i.UP):
+		mask |= 1
+	if _is_wall(cell + Vector2i.RIGHT):
+		mask |= 2
+	if _is_wall(cell + Vector2i.DOWN):
+		mask |= 4
+	if _is_wall(cell + Vector2i.LEFT):
+		mask |= 8
+	var atlas_cell: Vector2i = GridBoard.WALL_MASK_CELLS.get(mask, Vector2i.ZERO)
+	return Rect2(atlas_cell * GridBoard.WALL_TILE_SIZE, Vector2.ONE * GridBoard.WALL_TILE_SIZE)
+
+
+func _is_wall(cell: Vector2i) -> bool:
+	return cell.y >= 0 and cell.y < rows.size() and cell.x >= 0 and cell.x < rows[cell.y].length() and rows[cell.y][cell.x] == "#"
+
+
+func _dragon_route_anchor() -> Vector2i:
+	for symbol in ["D", "F"]:
+		for y in range(rows.size()):
+			for x in range(rows[y].length()):
+				if rows[y][x] == symbol:
+					return Vector2i(x, y)
+	return dragon_route[0] if not dragon_route.is_empty() else Vector2i(-1, -1)
 
 
 func _map_input(event: InputEvent) -> void:
@@ -1655,6 +1677,8 @@ func _map_input(event: InputEvent) -> void:
 	if value == "#":
 		patrol_avoid.erase(cell)
 		patrol_forbidden.erase(cell)
+	if rows[cell.y][cell.x] == "F":
+		dragon_spawn_point = Vector2i(-1, -1)
 	links = links.filter(func(link): return link.button != cell and link.door != cell)
 	plate_links = plate_links.filter(func(link): return link.plate != cell and link.door != cell)
 	vent_links = vent_links.filter(func(link): return link.first != cell and link.second != cell)
@@ -1662,10 +1686,12 @@ func _map_input(event: InputEvent) -> void:
 	goblin_routes = goblin_routes.filter(func(route): return route.start != cell and cell not in route.points)
 	dragon_route = dragon_route.filter(func(point): return point != cell)
 	events = events.filter(func(event): return event.source != cell and event.target != cell)
-	if value in ["P", "N", "D"]:
+	if value in ["P", "N", "D", "F"]:
 		for y in range(rows.size()):
 			rows[y] = rows[y].replace(value, ".")
 	rows[cell.y] = rows[cell.y].substr(0, cell.x) + value + rows[cell.y].substr(cell.x + 1)
+	if value == "F":
+		dragon_spawn_point = cell
 	dirty = true
 	canvas.queue_redraw()
 	_status("Есть несохранённые изменения.")
@@ -1887,7 +1913,7 @@ func _edit_dragon_route(cell: Vector2i, erase: bool) -> void:
 			selected_button = route_start
 			dirty = true
 			_status("Точка маршрута дракона удалена.")
-	elif rows[cell.y][cell.x] == "D":
+	elif rows[cell.y][cell.x] in ["D", "F"]:
 		route_start = cell
 		selected_button = cell
 		dragon_route.clear()
@@ -1898,6 +1924,8 @@ func _edit_dragon_route(cell: Vector2i, erase: bool) -> void:
 			dragon_route.append(cell)
 			dirty = true
 			_status("Точка маршрута дракона добавлена.")
+	elif route_start != Vector2i(-1, -1):
+		_status("Здесь дракону не хватает свободного места 2×2.")
 	canvas.queue_redraw()
 
 
@@ -1906,7 +1934,7 @@ func _dragon_origin_is_clear(origin: Vector2i) -> bool:
 		var point: Vector2i = origin + offset
 		if point.y < 0 or point.y >= rows.size() or point.x < 0 or point.x >= rows[0].length():
 			return false
-		if rows[point.y][point.x] not in [".", "V", "I", "M", "T", "D"]:
+		if rows[point.y][point.x] not in [".", "V", "I", "M", "T", "D", "F"]:
 			return false
 	return true
 
@@ -2002,7 +2030,7 @@ func _save() -> void:
 			return
 	for y in range(rows.size()):
 		for x in range(rows[y].length()):
-			if rows[y][x] == "D":
+			if rows[y][x] in ["D", "F"]:
 				if y + 1 >= rows.size() or x + 1 >= rows[y].length():
 					_status("Дракону нужно свободное место 2×2.")
 					return
@@ -2018,6 +2046,7 @@ func _save() -> void:
 	var source_path := current_scene_path if not is_user_map and ResourceLoader.exists(current_scene_path) else BASE_SCENE_PATH
 	var packed := ResourceLoader.load(source_path, "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
 	var scene := packed.instantiate(PackedScene.GEN_EDIT_STATE_MAIN)
+	dragon_spawn_point = _find_cell("F")
 	scene.get_node("Board").layout = map
 	scene.get_node("Board").button_links = links.duplicate(true)
 	scene.get_node("Board").plate_links = plate_links.duplicate(true)
@@ -2026,6 +2055,7 @@ func _save() -> void:
 	scene.get_node("Board").portal_switch_links = portal_switch_links.duplicate(true)
 	scene.get_node("Board").goblin_routes = goblin_routes.duplicate(true)
 	scene.get_node("Board").dragon_route.assign(dragon_route)
+	scene.get_node("Board").dragon_spawn_point = dragon_spawn_point
 	scene.get_node("Board").patrol_avoid.assign(patrol_avoid)
 	scene.get_node("Board").patrol_forbidden.assign(patrol_forbidden)
 	scene.get_node("Board").events = events.duplicate(true)

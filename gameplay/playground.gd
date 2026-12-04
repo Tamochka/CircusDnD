@@ -76,7 +76,10 @@ func _ready() -> void:
 		item.position = GridBoard.center_of(board.switch_cells[index])
 		switches[board.switch_cells[index]] = item
 	switch.visible = not switches.is_empty()
-	if board.dragon_start != Vector2i(-1, -1) and _random.randf() < board.dragon_spawn_chance:
+	if board.dragon_start != Vector2i(-1, -1):
+		_dragon_spawn_pending = true
+		_try_spawn_dragon()
+	elif board.dragon_spawn_point != Vector2i(-1, -1) and _random.randf() < board.dragon_spawn_chance:
 		_dragon_spawn_pending = true
 		_try_spawn_dragon()
 	inventory_label = Label.new()
@@ -586,22 +589,30 @@ func _advance_turn(player_moved := true) -> void:
 
 
 func _try_spawn_dragon() -> bool:
-	if not _dragon_spawn_pending or dragon != null or not _dragon_start_hidden():
+	if not _dragon_spawn_pending or dragon != null:
+		return false
+	var origin := board.dragon_start if board.dragon_start != Vector2i(-1, -1) else board.dragon_spawn_point
+	if origin == Vector2i(-1, -1):
+		_dragon_spawn_pending = false
+		return false
+	# An authored D is an immediate spawn. F keeps the old hidden-spawn gate.
+	if board.dragon_start == Vector2i(-1, -1) and not _dragon_start_hidden():
 		return false
 	dragon = GridDragon.new()
 	add_child(dragon)
 	dragon.set_route(board.dragon_route)
-	dragon.place_at(board.dragon_start, board)
+	dragon.place_at(origin, board)
 	_dragon_spawn_pending = false
 	return true
 
 
 func _dragon_start_hidden() -> bool:
-	if board.dragon_start == Vector2i(-1, -1) or active_hideout != null:
+	var origin := board.dragon_start if board.dragon_start != Vector2i(-1, -1) else board.dragon_spawn_point
+	if origin == Vector2i(-1, -1) or active_hideout != null:
 		return true
-	var delta := board.dragon_start - player.cell
+	var delta := origin - player.cell
 	var outside_view := maxi(absi(delta.x), absi(delta.y)) > 8
-	return outside_view or not board.has_clear_sight(player.cell, board.dragon_start)
+	return outside_view or not board.has_clear_sight(player.cell, origin)
 
 
 func _update_hud_visibility() -> void:

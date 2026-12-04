@@ -41,6 +41,7 @@ const WALL_MASK_CELLS := {
 @export var patrol_avoid: Array[Vector2i] = []
 @export var patrol_forbidden: Array[Vector2i] = []
 @export var dragon_route: Array[Vector2i] = []
+@export var dragon_spawn_point := Vector2i(-1, -1)
 @export_range(0.0, 1.0, 0.01) var dragon_spawn_chance := 0.1
 @export var events: Array[Dictionary] = []
 @export var logic_scripts: Array[Dictionary] = []
@@ -136,6 +137,8 @@ func _ready() -> void:
 					_paths.set_point_solid(cell)
 				"D":
 					dragon_start = cell
+				"F":
+					dragon_spawn_point = cell
 				"B":
 					buttons.append(cell)
 					_paths.set_point_solid(cell)
@@ -222,8 +225,8 @@ func validate_configuration() -> PackedStringArray:
 				errors.append("goblin_routes[%d] contains an invalid waypoint." % index)
 	if dragon_spawn_chance < 0.0 or dragon_spawn_chance > 1.0:
 		errors.append("dragon_spawn_chance must be between 0 and 1.")
-	if not dragon_route.is_empty() and dragon_start == Vector2i(-1, -1):
-		errors.append("dragon_route requires a D start cell.")
+	if not dragon_route.is_empty() and dragon_start == Vector2i(-1, -1) and dragon_spawn_point == Vector2i(-1, -1):
+		errors.append("dragon_route requires a D or F start cell.")
 	for index in range(dragon_route.size()):
 		if not _dragon_origin_is_clear(dragon_route[index]):
 			errors.append("dragon_route[%d] does not have a free 2×2 footprint." % index)
