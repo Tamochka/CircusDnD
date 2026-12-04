@@ -392,7 +392,7 @@ func _run_events(trigger: String, source: Vector2i) -> void:
 
 
 func _use_vent(source: Vector2i) -> void:
-	var destination := board.vent_destination(source)
+	var destination := board.vent_destination(source, _portal_switch_states())
 	if destination == Vector2i(-1, -1):
 		return
 	if dragon != null and destination in dragon.next_cells(board):
@@ -409,6 +409,14 @@ func _use_vent(source: Vector2i) -> void:
 	_collect_item_on_entry(destination)
 	_enter_mire(destination)
 	_advance_turn(true)
+
+
+func _portal_switch_states() -> Dictionary:
+	var states := {}
+	for cell in board.switch_cells:
+		if switches.has(cell):
+			states[cell] = switches[cell].is_on
+	return states
 
 
 func _toggle_doors(button: Vector2i) -> void:
