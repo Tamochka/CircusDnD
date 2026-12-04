@@ -140,6 +140,9 @@ func sees(target: Vector2i, board: GridBoard) -> bool:
 func hears(target: Vector2i, player_moved: bool, board: GridBoard) -> bool:
 	if not player_moved or hearing_range <= 0:
 		return false
+	# A cardinal path cannot be shorter than Manhattan distance.
+	if absi(target.x - cell.x) + absi(target.y - cell.y) > hearing_range:
+		return false
 	var distance := board.path_length(cell, target)
 	return distance >= 0 and distance <= hearing_range
 

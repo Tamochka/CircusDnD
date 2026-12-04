@@ -541,14 +541,14 @@ func _advance_turn(player_moved := true) -> void:
 			_collect_item_on_entry(player.cell)
 			if player.cell in board.mire:
 				mire_until_turn = turns
+	board.set_occupied_cells(occupied)
 	for goblin in goblins:
-		occupied.erase(goblin.cell)
-		board.set_occupied_cells(occupied)
+		board.release_occupied_cell(goblin.cell)
 		var previous_cell := goblin.cell
 		goblin.take_turn(player.cell, board, player_moved, player_facing, player_hidden)
 		if not player_hidden and goblin.cell == player.cell:
 			goblin.move_to(previous_cell)
-		occupied.append(goblin.cell)
+		board.occupy_cell(goblin.cell)
 	board.set_occupied_cells([])
 	_refresh_pressure_doors()
 	for goblin in goblins:

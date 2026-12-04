@@ -45,6 +45,11 @@ var dragon_cells: Array[Vector2i] = []
 var _rows: PackedStringArray
 var _paths := AStarGrid2D.new()
 var _occupied_cells: Array[Vector2i] = []
+var _patrol_components: Dictionary = {}
+var _cached_patrol_forbidden: Array[Vector2i] = []
+var _patrol_paths: AStarGrid2D
+var _path_avoid: Array[Vector2i] = []
+var _path_forbidden: Array[Vector2i] = []
 
 
 func _ready() -> void:
@@ -236,31 +241,50 @@ func vent_destination(source: Vector2i) -> Vector2i:
 
 
 func set_door_state(cells: Array[Vector2i], open: bool) -> void:
+	_patrol_components.clear()
 	for cell in cells:
 		if open and cell not in open_doors:
 			open_doors.append(cell)
 		elif not open:
 			open_doors.erase(cell)
 		_paths.set_point_solid(cell, not open or cell in dragon_cells)
+		_sync_patrol_cell(cell)
 	queue_redraw()
 
 
 func set_dragon_cells(cells: Array[Vector2i]) -> void:
+	_patrol_components.clear()
 	for cell in dragon_cells:
 		_paths.set_point_solid(cell, cell in doors and cell not in open_doors)
+		_sync_patrol_cell(cell)
 	dragon_cells = cells
 	for cell in dragon_cells:
 		_paths.set_point_solid(cell, true)
+		_sync_patrol_cell(cell)
 
 
 func set_occupied_cells(cells: Array[Vector2i]) -> void:
-	for cell in _occupied_cells:
-		_paths.set_point_solid(cell, false)
-	_occupied_cells.clear()
+	var wanted := {}
 	for cell in cells:
-		if is_walkable(cell):
+		wanted[cell] = true
+	var previous := {}
+	for cell in _occupied_cells:
+		previous[cell] = true
+		if not wanted.has(cell):
+			_paths.set_point_solid(cell, false)
+			_sync_patrol_cell(cell)
+	var next: Array[Vector2i] = []
+	for cell in cells:
+		if previous.has(cell):
+			if cell not in next:
+				next.append(cell)
+		elif is_walkable(cell):
 			_paths.set_point_solid(cell)
-			_occupied_cells.append(cell)
+			_sync_patrol_cell(cell)
+			next.append(cell)
+	if next != _occupied_cells:
+		_patrol_components.clear()
+	_occupied_cells = next
 
 
 func walkable_cells_in(area: Rect2i) -> Array[Vector2i]:
@@ -311,6 +335,13 @@ func has_clear_sight(from: Vector2i, to: Vector2i) -> bool:
 
 # These rules apply only to unassigned random patrols, not pursuit or authored routes.
 func random_patrol_reachable(start: Vector2i) -> Array[Vector2i]:
+	if _cached_patrol_forbidden != patrol_forbidden:
+		_cached_patrol_forbidden = patrol_forbidden.duplicate()
+		_patrol_components.clear()
+	if _patrol_components.has(start):
+		var cached: Array[Vector2i] = _patrol_components[start].duplicate()
+		cached.erase(start)
+		return cached
 	var result: Array[Vector2i] = []
 	var pending: Array[Vector2i] = [start]
 	var visited := {start: true}
@@ -325,6 +356,13 @@ func random_patrol_reachable(start: Vector2i) -> Array[Vector2i]:
 			visited[next] = true
 			pending.append(next)
 			result.append(next)
+	# A blocked start can exit into multiple components, so only cache a
+	# component when the starting cell itself is walkable.
+	if is_walkable(start) and start not in patrol_forbidden:
+		var component: Array[Vector2i] = result.duplicate()
+		component.append(start)
+		for cell in component:
+			_patrol_components[cell] = component
 	return result
 
 
@@ -333,18 +371,26 @@ func random_patrol_next_step(start: Vector2i, target: Vector2i) -> Vector2i:
 		return start
 	if patrol_avoid.is_empty() and patrol_forbidden.is_empty():
 		return next_step(start, target)
-	var grid := AStarGrid2D.new()
-	grid.region = bounds
-	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
-	grid.update()
-	for y in range(bounds.position.y, bounds.end.y):
-		for x in range(bounds.position.x, bounds.end.x):
-			var cell := Vector2i(x, y)
-			if cell != start and (cell in patrol_forbidden or not is_walkable(cell)):
-				grid.set_point_solid(cell)
-			elif cell in patrol_avoid:
-				grid.set_point_weight_scale(cell, 5.0)
-	var path := grid.get_id_path(start, target)
+	if _patrol_paths == null or _path_avoid != patrol_avoid or _path_forbidden != patrol_forbidden:
+		_patrol_paths = AStarGrid2D.new()
+		_patrol_paths.region = bounds
+		_patrol_paths.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+		_patrol_paths.update()
+		_path_avoid = patrol_avoid.duplicate()
+		_path_forbidden = patrol_forbidden.duplicate()
+		for y in range(bounds.position.y, bounds.end.y):
+			for x in range(bounds.position.x, bounds.end.x):
+				var cell := Vector2i(x, y)
+				_sync_patrol_cell(cell)
+		for cell in patrol_avoid:
+			if bounds.has_point(cell):
+				_patrol_paths.set_point_weight_scale(cell, 5.0)
+	var start_was_solid := _patrol_paths.is_point_solid(start)
+	if start_was_solid:
+		_patrol_paths.set_point_solid(start, false)
+	var path := _patrol_paths.get_id_path(start, target)
+	if start_was_solid:
+		_patrol_paths.set_point_solid(start, true)
 	return path[1] if path.size() >= 2 else start
 
 
@@ -412,3 +458,28 @@ func _draw() -> void:
 					draw_texture_rect(item_texture, tile.grow(-3), false)
 				else:
 					draw_circle(tile.get_center(), 8, Color("#e6e779"))
+
+
+func release_occupied_cell(cell: Vector2i) -> void:
+	if cell in _occupied_cells:
+		_occupied_cells.erase(cell)
+		_paths.set_point_solid(cell, false)
+		_sync_patrol_cell(cell)
+		_patrol_components.clear()
+
+
+
+
+func occupy_cell(cell: Vector2i) -> void:
+	if is_walkable(cell):
+		_paths.set_point_solid(cell, true)
+		_sync_patrol_cell(cell)
+		_occupied_cells.append(cell)
+		_patrol_components.clear()
+
+
+
+
+func _sync_patrol_cell(cell: Vector2i) -> void:
+	if _patrol_paths != null and bounds.has_point(cell):
+		_patrol_paths.set_point_solid(cell, cell in _path_forbidden or not is_walkable(cell))

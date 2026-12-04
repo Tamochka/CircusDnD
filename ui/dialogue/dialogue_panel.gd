@@ -103,8 +103,10 @@ func _close() -> void:
 
 
 func _play_open_animation() -> void:
+	if not is_inside_tree():
+		return
 	await get_tree().process_frame
-	if not visible:
+	if not is_inside_tree() or not visible:
 		return
 	_is_transitioning = true
 	if _transition_tween != null:
