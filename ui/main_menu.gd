@@ -98,16 +98,16 @@ func _make_shell(title: String) -> VBoxContainer:
 		art.texture = load("res://assets/menu/interior_schedule.png")
 		art.scale = Vector2.ONE
 		content = VBoxContainer.new()
-		content.position = Vector2(300, 245)
-		content.size = Vector2(680, 330)
+		content.position = Vector2(335, 260)
+		content.size = Vector2(610, 300)
 		content.alignment = BoxContainer.ALIGNMENT_CENTER
-		content.add_theme_constant_override("separation", 9)
+		content.add_theme_constant_override("separation", 3)
 		content.theme = $Front/Invitation.theme
 		$Front.add_child(content)
 		var heading := Label.new()
 		heading.text = "РАСПИСАНИЕ ВЫСТУПЛЕНИЙ"
 		heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		heading.add_theme_font_size_override("font_size", 34)
+		heading.add_theme_font_size_override("font_size", 26)
 		heading.add_theme_color_override("font_color", INK)
 		content.add_child(heading)
 		return content
@@ -141,8 +141,8 @@ func _make_shell(title: String) -> VBoxContainer:
 func _button(text: String, callback: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(360, 48 if _inside_circus else 56)
-	button.add_theme_font_size_override("font_size", 24)
+	button.custom_minimum_size = Vector2(300, 39 if _inside_circus else 56)
+	button.add_theme_font_size_override("font_size", 21 if _inside_circus else 24)
 	button.pressed.connect(callback)
 	return button
 
@@ -152,13 +152,15 @@ func _show_main() -> void:
 	_transitioning = false
 	_clear_content()
 	var art: TextureRect = $Front/Illustration
+	if _bg_tween != null and _bg_tween.is_valid():
+		_bg_tween.kill()
 	art.texture = load("res://assets/menu/underground_circus.png")
 	art.scale = Vector2.ONE
+	art.pivot_offset = Vector2.ZERO
 	$Front/Invitation.show()
 	content = $Front/Invitation
 	$Accent.hide()
 	$Front/Invitation.show()
-	_zoom_background(false)
 	$Front/Invitation/Play.grab_focus()
 
 
@@ -177,6 +179,7 @@ func _fly_into_circus() -> void:
 	if _transitioning:
 		return
 	_transitioning = true
+	$Front/Invitation.hide()
 	var art: TextureRect = $Front/Illustration
 	art.pivot_offset = Vector2(430, 520)
 	var fade: ColorRect = $Front/Transition

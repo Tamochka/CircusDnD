@@ -276,30 +276,13 @@ func _create_catch_overlay() -> void:
 	catch_overlay.z_index = 100
 	catch_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.add_child(catch_overlay)
-	var red := Color(0.9, 0.03, 0.06, 0.78)
-	var edges := [
-		{"position": Vector2(0, 0), "size": Vector2(1, 28)},
-		{"position": Vector2(0, -28), "size": Vector2(1, 28), "bottom": true},
-		{"position": Vector2(0, 0), "size": Vector2(28, 1)},
-		{"position": Vector2(-28, 0), "size": Vector2(28, 1), "right": true},
-	]
-	for edge in edges:
-		var panel := ColorRect.new()
-		panel.color = red
-		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if edge.get("bottom", false):
-			panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-			panel.offset_top = -28
-		else:
-			panel.set_anchors_preset(Control.PRESET_TOP_WIDE)
-			panel.offset_bottom = 28
-		if edge.get("right", false):
-			panel.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
-			panel.offset_left = -28
-		elif edge["size"].x == 28:
-			panel.set_anchors_preset(Control.PRESET_LEFT_WIDE)
-			panel.offset_right = 28
-		catch_overlay.add_child(panel)
+	var vignette := ColorRect.new()
+	vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://ui/catch_vignette.gdshader")
+	vignette.material = material
+	catch_overlay.add_child(vignette)
+	vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	catch_overlay.visible = false
 
 
