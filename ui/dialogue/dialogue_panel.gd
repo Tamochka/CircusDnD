@@ -55,7 +55,7 @@ func open_dialogue(
 	_shadow_portrait.rotation_degrees = portrait_rotation_degrees
 	_shadow_portrait.texture = _shadow_portrait_texture
 	_shadow_portrait.visible = _entrance_reveal_pending
-	_shadow_portrait.modulate = Color(0.12, 0.11, 0.14, 1.0)
+	_shadow_portrait.modulate = Color(0.38, 0.36, 0.42, 1.0)
 	_show_line()
 	show()
 	_fit_portrait()
@@ -80,6 +80,16 @@ func _input(event: InputEvent) -> void:
 
 func _advance() -> void:
 	if _is_transitioning:
+		return
+	if _entrance_reveal_pending:
+		_is_transitioning = true
+		await _play_shadow_reveal()
+		_line_index += 1
+		if _line_index < _lines.size():
+			_show_line()
+		_is_transitioning = false
+		if _line_index >= _lines.size():
+			_close()
 		return
 	_line_index += 1
 	if _line_index < _lines.size():
@@ -135,8 +145,6 @@ func _play_open_animation() -> void:
 	_transition_tween.parallel().tween_property(_portrait_frame, "position", portrait_rest, SETTLE_DURATION)
 	await _transition_tween.finished
 	_transition_tween = null
-	if _entrance_reveal_pending:
-		await _play_shadow_reveal()
 	_is_transitioning = false
 
 
