@@ -28,7 +28,7 @@ const SCAN_DIRECTIONS: Array[Vector2i] = [
 ## Optional fixed patrol points in grid cells. When empty, targets are picked
 ## randomly from patrol_zone.
 @export var patrol_route: Array[Vector2i] = []
-@export_range(1, 12) var sight_range := 2
+@export_range(1, 12) var sight_range := 3
 @export_range(0.0, 1.0, 0.05) var random_chase_chance := 0.25
 @export_range(10.0, 360.0) var field_of_view_degrees := 90.0
 @export_range(0, 6) var hearing_range := 2
