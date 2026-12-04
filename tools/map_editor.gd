@@ -1404,6 +1404,7 @@ func _draw_map() -> void:
 			var rect := Rect2(x * TILE, y * TILE, TILE, TILE)
 			if symbol == "#":
 				canvas.draw_texture_rect(GridBoard.FLOOR_TILE, rect, false)
+				canvas.draw_rect(rect, Color("#3a292d"))
 				canvas.draw_texture_rect_region(WALL_AUTOTILE, rect, _wall_region(Vector2i(x, y)))
 				continue
 			var preview: Texture2D = DoorArt.CLOSED.get(symbol) if DoorArt.CLOSED.has(symbol) else MechanismArt.PREVIEWS.get(symbol)

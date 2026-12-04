@@ -21,8 +21,8 @@ const WALL_MASK_CELLS := {
 	2: Vector2i(2, 1),
 	8: Vector2i(3, 1),
 	6: Vector2i(0, 2),
-	3: Vector2i(1, 2),
-	12: Vector2i(2, 2),
+	3: Vector2i(2, 2),
+	12: Vector2i(1, 2),
 	9: Vector2i(3, 2),
 	14: Vector2i(0, 3),
 	7: Vector2i(1, 3),
@@ -669,6 +669,7 @@ func _draw() -> void:
 			# Fit the supplied 2x2 pattern inside every walkable cell.
 			draw_texture_rect(FLOOR_TILE, tile, false)
 			if _rows[y][x] == "#":
+				draw_rect(tile, Color("#3a292d"))
 				draw_texture_rect_region(WALL_AUTOTILE, tile, _wall_region(cell))
 			if cell == exit_cell:
 				draw_rect(tile.grow(-3), Color("#f0e4dc") if exit_open else Color("#763148"))
