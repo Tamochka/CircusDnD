@@ -3,7 +3,7 @@ extends Node2D
 
 const TILE_SIZE := 32
 const WORLD_ATLAS := preload("res://assets/world/common_atlas.png")
-const FLOOR_TILE := preload("res://assets/world/floor_checker_2x2.png")
+const FLOOR_TILE := preload("res://assets/world/floor_checker_4x4.png")
 const ATLAS_CELL := 256
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 const VENT_COLOR := Color("#66c6d6")
