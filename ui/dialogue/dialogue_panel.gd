@@ -9,7 +9,17 @@ var _lines: Array[Dictionary] = []
 var _line_index := 0
 var _portrait_crop: Rect2
 var _default_portrait: Texture2D
+var _transition_tween: Tween
+var _is_transitioning := false
 
+const OPEN_DURATION := 0.38
+const SETTLE_DURATION := 0.14
+const PORTRAIT_ENTRY_DURATION := 0.3
+const CLOSE_DURATION := 0.28
+const ENTRY_DISTANCE := 48.0
+const PORTRAIT_ENTRY_RATIO := 0.32
+
+@onready var _box: Control = $Box
 @onready var _portrait_frame: Control = %PortraitFrame
 @onready var _portrait_clip: Control = %PortraitClip
 @onready var _portrait: Sprite2D = %Portrait
@@ -39,6 +49,7 @@ func open_dialogue(
 	_show_line()
 	show()
 	_fit_portrait()
+	call_deferred("_play_open_animation")
 
 
 func _input(event: InputEvent) -> void:
@@ -46,6 +57,8 @@ func _input(event: InputEvent) -> void:
 		return
 	var key := event as InputEventKey
 	if not key.pressed or key.echo:
+		return
+	if _is_transitioning:
 		return
 	if key.physical_keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
@@ -56,6 +69,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _advance() -> void:
+	if _is_transitioning:
+		return
 	_line_index += 1
 	if _line_index < _lines.size():
 		_show_line()
@@ -64,8 +79,53 @@ func _advance() -> void:
 
 
 func _close() -> void:
+	if _is_transitioning:
+		return
+	_is_transitioning = true
+	if _transition_tween != null:
+		_transition_tween.kill()
+	var box_rest := _box.position
+	var portrait_rest := _portrait_frame.position
+	var portrait_offset := maxf(_portrait_frame.size.x * PORTRAIT_ENTRY_RATIO, 120.0)
+	_transition_tween = create_tween().set_parallel(true)
+	_transition_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	_transition_tween.tween_property(_box, "position", box_rest + Vector2(0.0, _box.size.y + ENTRY_DISTANCE), CLOSE_DURATION)
+	_transition_tween.tween_property(_portrait_frame, "position", portrait_rest + Vector2(portrait_offset, 0.0), CLOSE_DURATION)
+	_transition_tween.tween_property(_portrait_frame, "modulate:a", 0.0, CLOSE_DURATION * 0.75)
+	await _transition_tween.finished
 	hide()
+	_box.position = box_rest
+	_portrait_frame.position = portrait_rest
+	_portrait_frame.modulate.a = 1.0
+	_transition_tween = null
+	_is_transitioning = false
 	closed.emit()
+
+
+func _play_open_animation() -> void:
+	await get_tree().process_frame
+	if not visible:
+		return
+	_is_transitioning = true
+	if _transition_tween != null:
+		_transition_tween.kill()
+	var box_rest := _box.position
+	var portrait_rest := _portrait_frame.position
+	var portrait_offset := maxf(_portrait_frame.size.x * PORTRAIT_ENTRY_RATIO, 120.0)
+	_box.position = box_rest + Vector2(0.0, _box.size.y + ENTRY_DISTANCE)
+	_portrait_frame.position = portrait_rest + Vector2(portrait_offset, 0.0)
+	_portrait_frame.modulate.a = 0.0
+	_transition_tween = create_tween().set_parallel(true)
+	_transition_tween.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_transition_tween.tween_property(_box, "position", box_rest + Vector2(0.0, -14.0), OPEN_DURATION)
+	_transition_tween.tween_property(_portrait_frame, "position", portrait_rest + Vector2(-10.0, 0.0), PORTRAIT_ENTRY_DURATION)
+	_transition_tween.tween_property(_portrait_frame, "modulate:a", 1.0, PORTRAIT_ENTRY_DURATION * 0.8)
+	_transition_tween.set_parallel(false)
+	_transition_tween.tween_property(_box, "position", box_rest, SETTLE_DURATION)
+	_transition_tween.parallel().tween_property(_portrait_frame, "position", portrait_rest, SETTLE_DURATION)
+	await _transition_tween.finished
+	_transition_tween = null
+	_is_transitioning = false
 
 
 func _show_line() -> void:
