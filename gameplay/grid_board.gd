@@ -2,8 +2,10 @@ class_name GridBoard
 extends Node2D
 
 const TILE_SIZE := 32
-const VENT_COLOR := Color("#66c6d6")
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
+const VENT_COLOR := Color("#66c6d6")
+const BUTTON_COLOR := Color("#f5c542")
+
 @export_multiline var layout: String
 @export var item_texture: Texture2D
 @export var button_links: Array[Dictionary] = []
@@ -365,7 +367,7 @@ func _draw() -> void:
 				else:
 					draw_rect(tile.grow(-3), Color("#735a3c"))
 			elif cell in buttons:
-				draw_rect(tile.grow(-8), Color("#f5c542"))
+				draw_rect(tile.grow(-8), BUTTON_COLOR)
 			elif cell in plates:
 				draw_rect(tile.grow(-5), Color("#8b7653"))
 				draw_rect(tile.grow(-8), Color("#ddc99c"), false, 2.0)
