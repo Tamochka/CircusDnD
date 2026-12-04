@@ -23,6 +23,22 @@ const SCAN_DIRECTIONS: Array[Vector2i] = [
 	Vector2i.DOWN,
 	Vector2i.LEFT,
 ]
+const GOBLIN_ANIMATIONS := {
+	"idle_down": [preload("res://assets/characters/goblin/front_idle.png")],
+	"walk_down": [
+		preload("res://assets/characters/goblin/front_walk_a.png"),
+		preload("res://assets/characters/goblin/front_walk_b.png"),
+	],
+	"idle_left": [preload("res://assets/characters/goblin/side_idle_left.png")],
+	"walk_left": [preload("res://assets/characters/goblin/side_walk_left.png")],
+	"idle_right": [preload("res://assets/characters/goblin/side_idle_right.png")],
+	"walk_right": [preload("res://assets/characters/goblin/side_walk_right.png")],
+	"idle_up": [preload("res://assets/characters/goblin/back_idle.png")],
+	"walk_up": [
+		preload("res://assets/characters/goblin/back_walk_a.png"),
+		preload("res://assets/characters/goblin/back_walk_b.png"),
+	],
+}
 
 @export var patrol_zone: Rect2i
 ## Optional fixed patrol points in grid cells. When empty, targets are picked
@@ -47,10 +63,42 @@ var _pause_turns := 0
 var _search_turns_left := 0
 var _scan_index := 0
 var _random := RandomNumberGenerator.new()
+var _sprite: AnimatedSprite2D
 
 
 func _ready() -> void:
 	_random.randomize()
+	body_texture = null
+	body_color = Color.TRANSPARENT
+	_sprite = AnimatedSprite2D.new()
+	_sprite.name = "AnimatedSprite"
+	_sprite.scale = Vector2.ONE * 0.16
+	_sprite.position = Vector2(0, -2)
+	var frames := SpriteFrames.new()
+	for animation_name in GOBLIN_ANIMATIONS:
+		frames.add_animation(animation_name)
+		frames.set_animation_speed(animation_name, 6.0)
+		frames.set_animation_loop(animation_name, animation_name.begins_with("walk_"))
+		for texture in GOBLIN_ANIMATIONS[animation_name]:
+			frames.add_frame(animation_name, texture)
+	_sprite.sprite_frames = frames
+	add_child(_sprite)
+
+
+func _process(_delta: float) -> void:
+	if _sprite == null:
+		return
+	var direction_name := "down"
+	if facing == Vector2i.UP:
+		direction_name = "up"
+	elif facing == Vector2i.LEFT:
+		direction_name = "left"
+	elif facing == Vector2i.RIGHT:
+		direction_name = "right"
+	var moving := position.distance_to(GridBoard.center_of(cell)) > 0.1
+	var animation_name := ("walk_" if moving else "idle_") + direction_name
+	if _sprite.animation != animation_name:
+		_sprite.play(animation_name)
 
 
 func place_at(destination: Vector2i) -> void:

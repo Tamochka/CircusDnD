@@ -11,7 +11,6 @@
 [ext_resource type="Texture2D" path="res://assets/characters/card_artist/portrait.jpg" id="9_portrait"]
 [ext_resource type="PackedScene" path="res://ui/dialogue/dialogue_panel.tscn" id="10_dialogue"]
 [ext_resource type="Script" path="res://gameplay/player_visual.gd" id="11_player_visual"]
-[ext_resource type="Texture2D" path="res://assets/characters/goblin_jester.png" id="12_goblin"]
 
 [node name="Playground" type="Node2D" unique_id=1986274237]
 script = ExtResource("1_game")
@@ -83,24 +82,18 @@ script = ExtResource("11_player_visual")
 z_index = 2
 script = ExtResource("4_goblin")
 patrol_zone = Rect2i(15, 5, 10, 13)
-body_texture = ExtResource("12_goblin")
-body_color = Color(0.93, 0.71, 0.38, 1)
 starting_facing = Vector2i(-1, 0)
 
 [node name="GoblinEast" type="Node2D" parent="Goblins" unique_id=1546266695]
 z_index = 2
 script = ExtResource("4_goblin")
 patrol_zone = Rect2i(35, 4, 4, 15)
-body_texture = ExtResource("12_goblin")
-body_color = Color(0.93, 0.71, 0.38, 1)
 starting_facing = Vector2i(0, -1)
 
 [node name="GoblinSouth" type="Node2D" parent="Goblins" unique_id=523075049]
 z_index = 2
 script = ExtResource("4_goblin")
 patrol_zone = Rect2i(14, 18, 10, 8)
-body_texture = ExtResource("12_goblin")
-body_color = Color(0.93, 0.71, 0.38, 1)
 starting_facing = Vector2i(0, -1)
 
 [node name="Camera" type="Camera2D" parent="." unique_id=1913011627]

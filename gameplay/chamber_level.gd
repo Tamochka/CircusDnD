@@ -15,8 +15,6 @@ var quest_item_cells: Array[Vector2i] = []
 
 func _ready() -> void:
 	super()
-	for goblin in goblins:
-		goblin.body_texture = preload("res://assets/characters/goblin_jester.png")
 	npc.visible = board.npc_cell != Vector2i(-1, -1)
 	board.exit_open = not npc.visible
 	if npc.visible and not item_name.is_empty():
