@@ -507,6 +507,7 @@ func _refresh_pressure_doors() -> void:
 	for plate in board.plates:
 		if (active_hideout == null and player.cell == plate) or _has_goblin(plate) or (dragon != null and plate in dragon.occupied):
 			pressed.append(plate)
+	board.pressed_plates = pressed
 	for link in board.plate_links:
 		var chain := board.door_chain(link.get("door", Vector2i(-1, -1)))
 		for cell in chain:
