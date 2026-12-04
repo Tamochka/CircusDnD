@@ -3,10 +3,10 @@ extends Node2D
 
 const TILE_SIZE := 32
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
-
 @export_multiline var layout: String
 @export var item_texture: Texture2D
 @export var button_links: Array[Dictionary] = []
+@export var plate_links: Array[Dictionary] = []
 @export var vent_links: Array[Dictionary] = []
 @export var vent_links_configured := false
 @export var goblin_routes: Array[Dictionary] = []
@@ -24,6 +24,8 @@ var exit_cell := Vector2i(-1, -1)
 var exit_open := false
 var doors: Array[Vector2i] = []
 var buttons: Array[Vector2i] = []
+var plates: Array[Vector2i] = []
+var mire: Array[Vector2i] = []
 var vents: Array[Vector2i] = []
 var items: Array[Vector2i] = []
 var dragon_start := Vector2i(-1, -1)
@@ -79,6 +81,10 @@ func _ready() -> void:
 				"B":
 					buttons.append(cell)
 					_paths.set_point_solid(cell)
+				"T":
+					plates.append(cell)
+				"M":
+					mire.append(cell)
 				"V":
 					vents.append(cell)
 				"I":
@@ -104,6 +110,13 @@ func validate_configuration() -> PackedStringArray:
 			errors.append("button_links[%d] points to a non-button cell." % index)
 		if door_chain(door).is_empty():
 			errors.append("button_links[%d] points to a non-door cell." % index)
+
+	for index in range(plate_links.size()):
+		var link: Dictionary = plate_links[index]
+		if _vector_field(link, "plate") not in plates:
+			errors.append("plate_links[%d] points to a non-plate cell." % index)
+		if door_chain(_vector_field(link, "door")).is_empty():
+			errors.append("plate_links[%d] points to a non-door cell." % index)
 
 	var used_vents: Array[Vector2i] = []
 	for index in range(vent_links.size()):
@@ -294,6 +307,12 @@ func _draw() -> void:
 					draw_rect(tile.grow(-3), Color("#735a3c"))
 			elif cell in buttons:
 				draw_rect(tile.grow(-8), Color("#f5c542"))
+			elif cell in plates:
+				draw_rect(tile.grow(-5), Color("#8b7653"))
+				draw_rect(tile.grow(-8), Color("#ddc99c"), false, 2.0)
+			elif cell in mire:
+				draw_circle(tile.get_center(), 12, Color("#52684a"))
+				draw_circle(tile.get_center() + Vector2(-4, -3), 4, Color("#788760"))
 			elif cell in vents:
 				draw_rect(tile.grow(-5), Color("#66c6d6"), false, 3.0)
 			elif cell in items:

@@ -14,18 +14,20 @@ const NPC_TYPES := [
 	{"id": "magician", "name": "Фокусница"},
 ]
 const TILE := 24
-const SYMBOLS := [".", "#", "H", "G", "P", "S", "N", "D", "X", "B", "V", "I", "E"]
+const SYMBOLS := [".", "#", "H", "G", "P", "S", "N", "D", "X", "B", "V", "I", "E", "M", "T"]
 const COLORS := [
 	Color("#20212a"), Color("#777985"), Color("#f38bb7"), Color("#edb561"),
 	Color("#bcecff"), Color("#eb4d57"), Color("#bda5ff"), Color("#a9424b"),
 	Color("#735a3c"), Color("#f5c542"), Color("#66c6d6"), Color("#e6e779"),
-	Color("#79d69b")
+	Color("#79d69b"), Color("#52684a"), Color("#ddc99c")
 ]
 
 var rows: Array[String] = []
 var selected := 1
 var dirty := false
 var links: Array[Dictionary] = []
+var plate_links: Array[Dictionary] = []
+var link_kind := "button"
 var vent_links: Array[Dictionary] = []
 var goblin_routes: Array[Dictionary] = []
 var events: Array[Dictionary] = []
@@ -52,7 +54,7 @@ func _ready() -> void:
 	%Palette.item_selected.connect(_select)
 	%Save.pressed.connect(_save)
 	%Palette.select(selected)
-	for entry in ["Дракон (2×2)", "Дверь", "Кнопка дверей", "Вентиляция", "Предмет", "Выход"]:
+	for entry in ["Дракон (2×2)", "Дверь", "Кнопка дверей", "Вентиляция", "Предмет", "Выход", "Тина", "Нажимная плита"]:
 		%Palette.add_item(entry)
 	var toolbar := %Save.get_parent()
 	level_select = OptionButton.new()
@@ -80,6 +82,10 @@ func _ready() -> void:
 	link_button.text = "Связать кнопку и дверь"
 	%Save.get_parent().add_child(link_button)
 	link_button.pressed.connect(_start_linking)
+	var plate_button := Button.new()
+	plate_button.text = "Связать плиту и дверь"
+	extra_toolbar.add_child(plate_button)
+	plate_button.pressed.connect(_start_plate_linking)
 	var vent_link_button := Button.new()
 	vent_link_button.text = "Связать вентиляции"
 	extra_toolbar.add_child(vent_link_button)
@@ -123,6 +129,7 @@ func _load_level(index: int) -> void:
 	var board: GridBoard = scene.get_node("Board")
 	rows.assign(board.layout.strip_edges().split("\n", false))
 	links.assign(board.button_links.duplicate(true))
+	plate_links.assign(board.plate_links.duplicate(true))
 	goblin_routes.assign(board.goblin_routes.duplicate(true))
 	events.assign(board.events.duplicate(true))
 	npc_type = board.npc_type
@@ -178,6 +185,9 @@ func _draw_map() -> void:
 	for link in links:
 		canvas.draw_line(Vector2(link.button * TILE) + Vector2.ONE * TILE / 2,
 			Vector2(link.door * TILE) + Vector2.ONE * TILE / 2, Color("#60e8ff"), 3)
+	for link in plate_links:
+		canvas.draw_line(Vector2(link.plate * TILE) + Vector2.ONE * TILE / 2,
+			Vector2(link.door * TILE) + Vector2.ONE * TILE / 2, Color("#a9e788"), 3)
 	for link in vent_links:
 		canvas.draw_line(Vector2(link.first * TILE) + Vector2.ONE * TILE / 2,
 			Vector2(link.second * TILE) + Vector2.ONE * TILE / 2, Color("#e878ff"), 3)
@@ -230,23 +240,30 @@ func _map_input(event: InputEvent) -> void:
 		if not event is InputEventMouseButton or not event.pressed:
 			return
 		if erase:
-			links = links.filter(func(link): return link.button != cell)
+			if link_kind == "plate":
+				plate_links = plate_links.filter(func(link): return link.plate != cell)
+			else:
+				links = links.filter(func(link): return link.button != cell)
 			dirty = true
 			selected_button = Vector2i(-1, -1)
 			canvas.queue_redraw()
 			_status("Связь кнопки удалена.")
 			return
+		var source_symbol := "T" if link_kind == "plate" else "B"
 		if selected_button == Vector2i(-1, -1):
-			if rows[cell.y][cell.x] == "B":
+			if rows[cell.y][cell.x] == source_symbol:
 				selected_button = cell
 				_status("Теперь нажми на дверь.")
 		elif rows[cell.y][cell.x] == "X":
-			var new_link := {"button": selected_button, "door": cell}
-			if not links.has(new_link):
+			var new_link := {"plate": selected_button, "door": cell} if link_kind == "plate" else {"button": selected_button, "door": cell}
+			if link_kind == "plate":
+				if not plate_links.has(new_link):
+					plate_links.append(new_link)
+			elif not links.has(new_link):
 				links.append(new_link)
 			dirty = true
 			_status("Связь создана. Выбери ещё дверь или другую кнопку.")
-		elif rows[cell.y][cell.x] == "B":
+		elif rows[cell.y][cell.x] == source_symbol:
 			selected_button = cell
 			_status("Теперь нажми на дверь.")
 		canvas.queue_redraw()
@@ -279,6 +296,7 @@ func _map_input(event: InputEvent) -> void:
 	if rows[cell.y][cell.x] == value:
 		return
 	links = links.filter(func(link): return link.button != cell and link.door != cell)
+	plate_links = plate_links.filter(func(link): return link.plate != cell and link.door != cell)
 	vent_links = vent_links.filter(func(link): return link.first != cell and link.second != cell)
 	goblin_routes = goblin_routes.filter(func(route): return route.start != cell and cell not in route.points)
 	events = events.filter(func(event): return event.source != cell and event.target != cell)
@@ -309,7 +327,8 @@ func _select_npc_type(index: int) -> void:
 
 
 func _start_linking() -> void:
-	linking = not linking
+	linking = not linking if link_kind == "button" else true
+	link_kind = "button"
 	linking_vents = false
 	deleting_links = false
 	editing_route = false
@@ -317,6 +336,14 @@ func _start_linking() -> void:
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
 	_status("Режим связи: нажми кнопку, затем дверь. ПКМ на кнопке удаляет связь." if linking else "Режим рисования.")
+
+
+func _start_plate_linking() -> void:
+	var enable := not linking if link_kind == "plate" else true
+	_start_linking()
+	link_kind = "plate"
+	linking = enable
+	_status("Нажми плиту, затем дверь. ПКМ на плите удаляет связи." if linking else "Режим рисования.")
 
 
 func _start_vent_linking() -> void:
@@ -403,7 +430,7 @@ func _edit_route(cell: Vector2i, erase: bool) -> void:
 		route_start = cell
 		selected_button = cell
 		_status("Нажимай на клетки по порядку. Гоблин вернётся к началу.")
-	elif route_start != Vector2i(-1, -1) and rows[cell.y][cell.x] in [".", "V", "I"]:
+	elif route_start != Vector2i(-1, -1) and rows[cell.y][cell.x] in [".", "V", "I", "M", "T"]:
 		var found := false
 		for route in goblin_routes:
 			if route.start == route_start:
@@ -422,6 +449,7 @@ func _delete_link_at(point: Vector2) -> void:
 	var best_index := -1
 	var is_vent := false
 	var is_event := false
+	var is_plate := false
 	for index in range(links.size()):
 		var link := links[index]
 		var start := Vector2(link.button * TILE) + Vector2.ONE * TILE / 2
@@ -430,6 +458,17 @@ func _delete_link_at(point: Vector2) -> void:
 		if distance < best_distance:
 			best_distance = distance
 			best_index = index
+			is_vent = false
+			is_event = false
+	for index in range(plate_links.size()):
+		var link := plate_links[index]
+		var start := Vector2(link.plate * TILE) + Vector2.ONE * TILE / 2
+		var end := Vector2(link.door * TILE) + Vector2.ONE * TILE / 2
+		var distance := point.distance_to(Geometry2D.get_closest_point_to_segment(point, start, end))
+		if distance < best_distance:
+			best_distance = distance
+			best_index = index
+			is_plate = true
 			is_vent = false
 			is_event = false
 	for index in range(vent_links.size()):
@@ -442,6 +481,7 @@ func _delete_link_at(point: Vector2) -> void:
 			best_index = index
 			is_vent = true
 			is_event = false
+			is_plate = false
 	for index in range(events.size()):
 		var event := events[index]
 		var start := Vector2(event.source * TILE) + Vector2.ONE * TILE / 2
@@ -451,10 +491,13 @@ func _delete_link_at(point: Vector2) -> void:
 			best_distance = distance
 			best_index = index
 			is_event = true
+			is_plate = false
 	if best_index == -1:
 		_status("Рядом нет линии связи.")
 		return
-	if is_event:
+	if is_plate:
+		plate_links.remove_at(best_index)
+	elif is_event:
 		events.remove_at(best_index)
 	elif is_vent:
 		vent_links.remove_at(best_index)
@@ -486,6 +529,7 @@ func _save() -> void:
 	var scene := packed.instantiate(PackedScene.GEN_EDIT_STATE_MAIN)
 	scene.get_node("Board").layout = map
 	scene.get_node("Board").button_links = links.duplicate(true)
+	scene.get_node("Board").plate_links = plate_links.duplicate(true)
 	scene.get_node("Board").vent_links = vent_links.duplicate(true)
 	scene.get_node("Board").vent_links_configured = true
 	scene.get_node("Board").goblin_routes = goblin_routes.duplicate(true)

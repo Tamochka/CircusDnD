@@ -8,6 +8,8 @@ const DASH_RECHARGE_STEPS := 5
 var turns := 0
 var caught := false
 var dash_steps_left := 0
+var mire_until_turn := -1
+var _latched_doors: Array[Vector2i] = []
 var goblins: Array[GridGoblin] = []
 var hideouts: Dictionary[Vector2i, GridHideout] = {}
 var switches: Dictionary[Vector2i, ColorSwitch] = {}
@@ -106,6 +108,8 @@ func _ready() -> void:
 			npcs[index].position = GridBoard.center_of(board.npc_cells[index])
 			npcs[index].show()
 	_configure_npc()
+	_latched_doors.assign(board.open_doors)
+	_refresh_pressure_doors()
 	camera.start_at(player.position, Vector2(board.bounds.size) * GridBoard.TILE_SIZE)
 	dialogue.visibility_changed.connect(_update_hud_visibility)
 	$HUD/Panel/Margin/Rows/Controls.text = (
@@ -210,6 +214,9 @@ func _try_move(direction: Vector2i, dash_requested := false) -> void:
 	if active_hideout != null:
 		return
 	player.face(direction)
+	if turns <= mire_until_turn:
+		_advance_turn(false)
+		return
 	var next_cell := player.cell + direction
 	if dash_requested and dash_steps_left == 0 and _try_dash(direction):
 		return
@@ -222,6 +229,7 @@ func _try_move(direction: Vector2i, dash_requested := false) -> void:
 	if board.is_walkable(next_cell) and not _has_goblin(next_cell):
 		player.move_to(next_cell)
 		_collect_item_on_entry(next_cell)
+		_enter_mire(next_cell)
 		dash_steps_left = maxi(0, dash_steps_left - 1)
 		_advance_turn(true)
 	else:
@@ -233,19 +241,22 @@ func _try_dash(direction: Vector2i) -> bool:
 		return false
 	var first := player.cell + direction
 	var second := first + direction
-	if dragon != null and (first in dragon.next_cells(board) or second in dragon.next_cells(board)):
+	if dragon != null and (first in dragon.next_cells(board) or (first not in board.mire and second in dragon.next_cells(board))):
 		return false
 	if _has_goblin(first):
 		return false
 	if not board.is_walkable(first):
 		return false
-	if _has_goblin(second):
+	if first not in board.mire and _has_goblin(second):
 		return false
-	if not board.is_walkable(second):
+	if first not in board.mire and not board.is_walkable(second):
 		return false
-	player.move_to(second)
+	var destination := first if first in board.mire else second
+	player.move_to(destination)
 	_collect_item_on_entry(first)
-	_collect_item_on_entry(second)
+	if destination == second:
+		_collect_item_on_entry(second)
+	_enter_mire(destination)
 	dash_steps_left = DASH_RECHARGE_STEPS
 	_advance_turn(true)
 	return true
@@ -295,6 +306,9 @@ func _try_interact() -> void:
 		_exit_hideout()
 		return
 	var target := player.cell + player.facing
+	if turns <= mire_until_turn and (hideouts.has(target) or target in board.vents or player.cell in board.vents):
+		_advance_turn(false)
+		return
 	if hideouts.has(target):
 		_enter_hideout(hideouts[target])
 	elif switches.has(target):
@@ -325,6 +339,11 @@ func _talk_to_npc_at(cell: Vector2i) -> void:
 		npcs[index].interact(dialogue)
 
 
+func _enter_mire(cell: Vector2i) -> void:
+	if cell in board.mire:
+		mire_until_turn = turns + 1
+
+
 func _collect_item_on_entry(cell: Vector2i) -> void:
 	if cell in board.items:
 		_collect_item(cell)
@@ -351,6 +370,9 @@ func _run_events(trigger: String, source: Vector2i) -> void:
 		if event.get("action", "spawn_item") == "open_doors":
 			var chain := board.door_chain(target)
 			if not chain.is_empty():
+				for cell in chain:
+					if cell not in _latched_doors:
+						_latched_doors.append(cell)
 				board.set_door_state(chain, true)
 				_run_events("door_opened", target)
 		elif target not in board.items and board.is_walkable(target):
@@ -372,6 +394,7 @@ func _use_vent(source: Vector2i) -> void:
 	player.move_to(destination)
 	player.face(facing)
 	_collect_item_on_entry(destination)
+	_enter_mire(destination)
 	_advance_turn(true)
 
 
@@ -389,7 +412,7 @@ func _toggle_doors(button: Vector2i) -> void:
 	if chains.is_empty():
 		return
 	for chain in chains:
-		if chain[0] in board.open_doors:
+		if chain[0] in _latched_doors:
 			for cell in chain:
 				if cell == player.cell or _has_goblin(cell) or cell in board.dragon_cells:
 					return
@@ -397,9 +420,15 @@ func _toggle_doors(button: Vector2i) -> void:
 	for chain in chains:
 		var cells: Array[Vector2i] = []
 		cells.assign(chain)
-		var opening := cells[0] not in board.open_doors
+		var opening := cells[0] not in _latched_doors
+		for cell in cells:
+			if opening and cell not in _latched_doors:
+				_latched_doors.append(cell)
+			elif not opening:
+				_latched_doors.erase(cell)
 		board.set_door_state(cells, opening)
 		opened_any = opened_any or opening
+	_refresh_pressure_doors()
 	if opened_any:
 		_run_events("door_opened", button)
 	_advance_turn(false)
@@ -458,6 +487,7 @@ func _exit_hideout() -> void:
 	active_hideout = null
 	player.move_to(_hideout_exit)
 	_collect_item_on_entry(_hideout_exit)
+	_enter_mire(_hideout_exit)
 	player.show()
 	_advance_turn(true)
 
@@ -469,7 +499,32 @@ func _has_goblin(cell: Vector2i) -> bool:
 	return false
 
 
+func _refresh_pressure_doors() -> void:
+	var controlled: Array[Vector2i] = []
+	var pressed: Array[Vector2i] = []
+	for plate in board.plates:
+		if (active_hideout == null and player.cell == plate) or _has_goblin(plate) or (dragon != null and plate in dragon.occupied):
+			pressed.append(plate)
+	for link in board.plate_links:
+		var chain := board.door_chain(link.get("door", Vector2i(-1, -1)))
+		for cell in chain:
+			if cell not in controlled:
+				controlled.append(cell)
+	for cell in controlled:
+		var powered := cell in _latched_doors
+		for link in board.plate_links:
+			if link.get("plate", Vector2i(-1, -1)) in pressed and cell in board.door_chain(link.get("door", Vector2i(-1, -1))):
+				powered = true
+				break
+		# Never close a door on an actor; retry when it moves away.
+		if not powered and ((active_hideout == null and player.cell == cell) or _has_goblin(cell) or (dragon != null and cell in dragon.occupied)):
+			powered = true
+		var one: Array[Vector2i] = [cell]
+		board.set_door_state(one, powered)
+
+
 func _advance_turn(player_moved := true) -> void:
+	_refresh_pressure_doors()
 	turns += 1
 	var player_facing := player.facing if player_moved else Vector2i.ZERO
 	var occupied: Array[Vector2i] = []
@@ -477,7 +532,12 @@ func _advance_turn(player_moved := true) -> void:
 		occupied.append(goblin.cell)
 	var player_hidden := active_hideout != null
 	if dragon != null:
+		var previous_player_cell := player.cell
 		dragon.take_turn(board, player, player_hidden, goblins)
+		if player.cell != previous_player_cell:
+			_collect_item_on_entry(player.cell)
+			if player.cell in board.mire:
+				mire_until_turn = turns
 	for goblin in goblins:
 		occupied.erase(goblin.cell)
 		board.set_occupied_cells(occupied)
@@ -487,6 +547,7 @@ func _advance_turn(player_moved := true) -> void:
 			goblin.move_to(previous_cell)
 		occupied.append(goblin.cell)
 	board.set_occupied_cells([])
+	_refresh_pressure_doors()
 	for goblin in goblins:
 		var delta := (goblin.cell - player.cell).abs()
 		if not player_hidden and delta.x + delta.y <= 1:

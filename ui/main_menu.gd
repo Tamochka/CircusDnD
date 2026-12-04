@@ -43,10 +43,21 @@ func _ready() -> void:
 	_show_main()
 
 
-func _unhandled_key_input(event: InputEvent) -> void:
-	if _inside_circus and not _transitioning and event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE:
-		_show_main()
-		get_viewport().set_input_as_handled()
+func _input(event: InputEvent) -> void:
+	if not event is InputEventKey:
+		return
+	if rebinding_action.is_empty():
+		if _inside_circus and not _transitioning and event.pressed and event.physical_keycode == KEY_ESCAPE:
+			_show_main()
+			get_viewport().set_input_as_handled()
+			return
+		var directions := {KEY_W: "ui_up", KEY_S: "ui_down", KEY_A: "ui_left", KEY_D: "ui_right"}
+		if directions.has(event.physical_keycode):
+			var navigation := InputEventAction.new()
+			navigation.action = directions[event.physical_keycode]
+			navigation.pressed = event.pressed
+			get_viewport().set_input_as_handled()
+			get_viewport().push_input(navigation, true)
 		return
 	if rebinding_action.is_empty() or not event.pressed or event.echo:
 		return
