@@ -229,7 +229,9 @@ func _try_move(direction: Vector2i, dash_requested := false) -> void:
 		_advance_turn(false)
 		return
 	if board.is_walkable(next_cell) and not _has_goblin(next_cell):
+		var previous_cell := player.cell
 		player.move_to(next_cell)
+		_leave_mire(previous_cell, next_cell)
 		_collect_item_on_entry(next_cell)
 		_enter_mire(next_cell)
 		dash_steps_left = maxi(0, dash_steps_left - 1)
@@ -254,7 +256,9 @@ func _try_dash(direction: Vector2i) -> bool:
 	if first not in board.mire and not board.is_walkable(second):
 		return false
 	var destination := first if first in board.mire else second
+	var previous_cell := player.cell
 	player.move_to(destination)
+	_leave_mire(previous_cell, destination)
 	_collect_item_on_entry(first)
 	if destination == second:
 		_collect_item_on_entry(second)
@@ -346,6 +350,11 @@ func _enter_mire(cell: Vector2i) -> void:
 		mire_until_turn = turns + 1
 
 
+func _leave_mire(from_cell: Vector2i, to_cell: Vector2i) -> void:
+	if from_cell != to_cell and from_cell in board.mire:
+		board.mark_mire_torn(from_cell)
+
+
 func _collect_item_on_entry(cell: Vector2i) -> void:
 	if cell in board.items:
 		_collect_item(cell)
@@ -393,7 +402,9 @@ func _use_vent(source: Vector2i) -> void:
 	if not board.is_walkable(destination):
 		return
 	var facing := player.facing
+	var previous_cell := player.cell
 	player.move_to(destination)
+	_leave_mire(previous_cell, destination)
 	player.face(facing)
 	_collect_item_on_entry(destination)
 	_enter_mire(destination)
@@ -401,6 +412,7 @@ func _use_vent(source: Vector2i) -> void:
 
 
 func _toggle_doors(button: Vector2i) -> void:
+	board.animate_button(button)
 	var chains: Array[Array] = []
 	var seen: Array[Vector2i] = []
 	for link in board.button_links:
@@ -539,6 +551,7 @@ func _advance_turn(player_moved := true) -> void:
 		var previous_player_cell := player.cell
 		dragon.take_turn(board, player, player_hidden, goblins)
 		if player.cell != previous_player_cell:
+			_leave_mire(previous_player_cell, player.cell)
 			_collect_item_on_entry(player.cell)
 			if player.cell in board.mire:
 				mire_until_turn = turns
