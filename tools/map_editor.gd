@@ -13,8 +13,9 @@ const NPC_TYPES := [
 	{"id": "beppi", "name": "Бэппи"},
 	{"id": "magician", "name": "Фокусница"},
 ]
+const DoorArt = preload("res://gameplay/door_art.gd")
 const TILE := 24
-const SYMBOLS := [".", "#", "H", "G", "P", "S", "N", "D", "X", "B", "V", "I", "E", "M", "T"]
+const SYMBOLS := [".", "#", "H", "G", "P", "S", "N", "D", "X", "B", "V", "I", "E", "M", "T", "1", "2", "3"]
 const COLORS := [
 	Color("#20212a"), Color("#777985"), Color("#f38bb7"), Color("#edb561"),
 	Color("#bcecff"), Color("#eb4d57"), Color("#bda5ff"), Color("#a9424b"),
@@ -60,8 +61,10 @@ func _ready() -> void:
 	%Palette.item_selected.connect(_select)
 	%Save.pressed.connect(_save)
 	%Palette.select(selected)
-	for entry in ["Дракон (2×2)", "Дверь", "Кнопка дверей", "Вентиляция", "Предмет", "Выход", "Тина", "Нажимная плита"]:
+	for entry in ["Дракон (2×2)", "Дверь · случайная", "Кнопка дверей", "Вентиляция", "Предмет", "Выход", "Тина", "Нажимная плита"]:
 		%Palette.add_item(entry)
+	for door_name in DoorArt.NAMES.values():
+		%Palette.add_item("Дверь · " + door_name)
 	var toolbar := %Save.get_parent()
 	level_select = OptionButton.new()
 	level_select.custom_minimum_size = Vector2(190, 1)
@@ -201,6 +204,10 @@ func _draw_map() -> void:
 			var symbol := rows[y][x]
 			var index := SYMBOLS.find(symbol)
 			var rect := Rect2(x * TILE, y * TILE, TILE, TILE)
+			if DoorArt.CLOSED.has(symbol):
+				canvas.draw_rect(rect, COLORS[0])
+				canvas.draw_texture_rect(DoorArt.CLOSED[symbol], rect, false)
+				continue
 			canvas.draw_rect(rect, COLORS[index] if index >= 0 else Color.MAGENTA)
 			canvas.draw_rect(rect, Color("#444653"), false)
 			if symbol != "." and symbol != "#":
@@ -313,7 +320,7 @@ func _map_input(event: InputEvent) -> void:
 			if rows[cell.y][cell.x] == source_symbol:
 				selected_button = cell
 				_status("Теперь нажми на дверь.")
-		elif rows[cell.y][cell.x] == "X":
+		elif DoorArt.is_door(rows[cell.y][cell.x]):
 			var new_link := {"plate": selected_button, "door": cell} if link_kind == "plate" else {"button": selected_button, "door": cell}
 			if link_kind == "plate":
 				if not plate_links.has(new_link):
@@ -353,6 +360,12 @@ func _map_input(event: InputEvent) -> void:
 		_status("Край карты оставляем закрытым стенами.")
 		return
 	if rows[cell.y][cell.x] == value:
+		return
+	if DoorArt.is_door(rows[cell.y][cell.x]) and DoorArt.is_door(value):
+		rows[cell.y] = rows[cell.y].substr(0, cell.x) + value + rows[cell.y].substr(cell.x + 1)
+		dirty = true
+		canvas.queue_redraw()
+		_status("Вид двери изменён.")
 		return
 	if value == "#":
 		patrol_avoid.erase(cell)
@@ -512,8 +525,8 @@ func _edit_event(cell: Vector2i, erase: bool) -> void:
 		if rows[cell.y][cell.x] == source_symbol:
 			selected_button = cell
 			_status("Теперь выбери клетку появления или дверь.")
-	elif rows[cell.y][cell.x] in [".", "I", "X"] and cell != selected_button:
-		var action := "open_doors" if rows[cell.y][cell.x] == "X" else "spawn_item"
+	elif cell != selected_button and (rows[cell.y][cell.x] in [".", "I"] or DoorArt.is_door(rows[cell.y][cell.x])):
+		var action := "open_doors" if DoorArt.is_door(rows[cell.y][cell.x]) else "spawn_item"
 		events.append({
 			"trigger": event_mode,
 			"source": selected_button,

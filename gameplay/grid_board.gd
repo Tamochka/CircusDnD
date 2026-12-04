@@ -1,6 +1,7 @@
 class_name GridBoard
 extends Node2D
 
+const DoorArt = preload("res://gameplay/door_art.gd")
 const TILE_SIZE := 32
 const WORLD_ATLAS := preload("res://assets/world/common_atlas.png")
 const FLOOR_TILE := preload("res://assets/world/floor_checker_2x2.png")
@@ -39,6 +40,7 @@ var mire: Array[Vector2i] = []
 var vents: Array[Vector2i] = []
 var items: Array[Vector2i] = []
 var dragon_start := Vector2i(-1, -1)
+var door_styles: Dictionary[Vector2i, String] = {}
 var open_doors: Array[Vector2i] = []
 var dragon_cells: Array[Vector2i] = []
 
@@ -63,7 +65,13 @@ func _ready() -> void:
 	for y in range(bounds.size.y):
 		for x in range(bounds.size.x):
 			var cell := Vector2i(x, y)
-			match _rows[y][x]:
+			var symbol := _rows[y][x]
+			if DoorArt.is_door(symbol):
+				doors.append(cell)
+				door_styles[cell] = DoorArt.CLOSED.keys().pick_random() if symbol == DoorArt.RANDOM else symbol
+				_paths.set_point_solid(cell)
+				continue
+			match symbol:
 				"#":
 					_paths.set_point_solid(cell)
 				"P":
@@ -85,9 +93,6 @@ func _ready() -> void:
 					_paths.set_point_solid(cell)
 				"D":
 					dragon_start = cell
-				"X":
-					doors.append(cell)
-					_paths.set_point_solid(cell)
 				"B":
 					buttons.append(cell)
 					_paths.set_point_solid(cell)
@@ -393,10 +398,8 @@ func _draw() -> void:
 				draw_rect(tile.grow(-3), Color("#84727b"), false)
 				draw_string(ThemeDB.fallback_font, tile.position + Vector2(0, 19), "СТАРТ", HORIZONTAL_ALIGNMENT_CENTER, TILE_SIZE, 8, Color("#b6a2aa"))
 			elif cell in doors:
-				if cell in open_doors:
-					draw_rect(tile.grow(-3), Color("#8b795b"), false, 2.0)
-				else:
-					draw_rect(tile.grow(-3), Color("#735a3c"))
+				var textures := DoorArt.OPEN if cell in open_doors else DoorArt.CLOSED
+				draw_texture_rect(textures[door_styles[cell]], tile, false)
 			elif cell in buttons:
 				draw_rect(tile.grow(-8), BUTTON_COLOR)
 			elif cell in plates:
