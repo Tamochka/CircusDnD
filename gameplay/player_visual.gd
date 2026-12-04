@@ -12,7 +12,7 @@ const PLAYER_ANIMATIONS := {
 	"walk_right": [preload("res://assets/characters/player/right_walk.png")],
 	"idle_up": [preload("res://assets/characters/player/back_idle.png")],
 	"walk_up": [
-		preload("res://assets/characters/player/back_walk_a.png"),
+		preload("res://assets/characters/player/back_idle.png"),
 		preload("res://assets/characters/player/back_walk_b.png"),
 	],
 }
