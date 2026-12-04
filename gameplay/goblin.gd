@@ -77,7 +77,7 @@ func prepare(board: GridBoard) -> void:
 		_patrol_target = _pick_patrol_target(board)
 	if _patrol_target == UNKNOWN_CELL:
 		return
-	var step := board.next_step(cell, _patrol_target)
+	var step := _patrol_next_step(board, _patrol_target)
 	if step != cell:
 		next_patrol_cell = step
 		face(step - cell)
@@ -100,7 +100,7 @@ func take_turn(
 		_chase_step(target, target, board)
 		return
 
-	if not player_hidden and hears(target, player_moved):
+	if not player_hidden and hears(target, player_moved, board):
 		last_known_cell = target
 		_set_state(State.INVESTIGATE)
 
@@ -137,11 +137,11 @@ func sees(target: Vector2i, board: GridBoard) -> bool:
 	return absf(angle_difference(facing_angle, target_angle)) <= half_fov
 
 
-func hears(target: Vector2i, player_moved: bool) -> bool:
+func hears(target: Vector2i, player_moved: bool, board: GridBoard) -> bool:
 	if not player_moved or hearing_range <= 0:
 		return false
-	var offset := target - cell
-	return maxi(absi(offset.x), absi(offset.y)) <= hearing_range
+	var distance := board.path_length(cell, target)
+	return distance >= 0 and distance <= hearing_range
 
 
 func is_alerted() -> bool:
@@ -267,7 +267,7 @@ func _patrol_step(board: GridBoard) -> void:
 		_scan_next_direction()
 		return
 
-	var step := board.next_step(cell, _patrol_target)
+	var step := _patrol_next_step(board, _patrol_target)
 	if step == cell:
 		_patrol_target = UNKNOWN_CELL
 		next_patrol_cell = cell
@@ -281,9 +281,15 @@ func _patrol_step(board: GridBoard) -> void:
 		next_patrol_cell = cell
 		_scan_next_direction()
 	else:
-		next_patrol_cell = board.next_step(cell, _patrol_target)
+		next_patrol_cell = _patrol_next_step(board, _patrol_target)
 		if next_patrol_cell != cell:
 			face(next_patrol_cell - cell)
+
+
+func _patrol_next_step(board: GridBoard, target: Vector2i) -> Vector2i:
+	if patrol_route.is_empty():
+		return board.random_patrol_next_step(cell, target)
+	return board.next_step(cell, target)
 
 
 func _pick_patrol_target(board: GridBoard) -> Vector2i:
@@ -298,18 +304,35 @@ func _pick_patrol_target(board: GridBoard) -> Vector2i:
 	var area := patrol_zone
 	if area.size.x <= 0 or area.size.y <= 0:
 		area = board.bounds
-	var candidates := board.walkable_cells_in(area)
+	var candidates: Array[Vector2i] = []
 	var far_candidates: Array[Vector2i] = []
-	for candidate in candidates:
-		if candidate == cell:
+	for candidate in board.random_patrol_reachable(cell):
+		if not area.has_point(candidate):
 			continue
+		candidates.append(candidate)
 		if maxi(absi(candidate.x - cell.x), absi(candidate.y - cell.y)) >= 3:
 			far_candidates.append(candidate)
-	if far_candidates.is_empty():
-		far_candidates = candidates
-	if far_candidates.is_empty():
+	var far_has_normal := false
+	var any_has_normal := false
+	for candidate in candidates:
+		if candidate not in board.patrol_avoid:
+			any_has_normal = true
+	for candidate in far_candidates:
+		if candidate not in board.patrol_avoid:
+			far_has_normal = true
+	var choices := far_candidates if not far_candidates.is_empty() and (far_has_normal or not any_has_normal) else candidates
+	if choices.is_empty():
 		return UNKNOWN_CELL
-	return far_candidates[_random.randi_range(0, far_candidates.size() - 1)]
+	# Avoid cells remain possible targets, but are chosen eight times less often.
+	var total_weight := 0
+	for candidate in choices:
+		total_weight += 1 if candidate in board.patrol_avoid else 8
+	var draw := _random.randi_range(1, total_weight)
+	for candidate in choices:
+		draw -= 1 if candidate in board.patrol_avoid else 8
+		if draw <= 0:
+			return candidate
+	return UNKNOWN_CELL
 
 
 func _scan_next_direction() -> void:

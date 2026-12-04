@@ -30,6 +30,10 @@ var plate_links: Array[Dictionary] = []
 var link_kind := "button"
 var vent_links: Array[Dictionary] = []
 var goblin_routes: Array[Dictionary] = []
+var patrol_avoid: Array[Vector2i] = []
+var patrol_forbidden: Array[Vector2i] = []
+var zone_mode := 0
+var zone_select: OptionButton
 var events: Array[Dictionary] = []
 var linking := false
 var linking_vents := false
@@ -78,6 +82,18 @@ func _ready() -> void:
 		npc_type_select.set_item_metadata(npc_type_select.item_count - 1, npc_entry.id)
 	npc_type_select.item_selected.connect(_select_npc_type)
 	extra_toolbar.add_child(npc_type_select)
+	var zone_toolbar := HBoxContainer.new()
+	toolbar.get_parent().add_child(zone_toolbar)
+	toolbar.get_parent().move_child(zone_toolbar, 2)
+	var zone_label := Label.new()
+	zone_label.text = "Зоны патруля:"
+	zone_toolbar.add_child(zone_label)
+	zone_select = OptionButton.new()
+	zone_select.add_item("Клетки")
+	zone_select.add_item("Брожение реже")
+	zone_select.add_item("Брожение запрещено")
+	zone_select.item_selected.connect(_select_zone_mode)
+	zone_toolbar.add_child(zone_select)
 	var link_button := Button.new()
 	link_button.text = "Связать кнопку и дверь"
 	%Save.get_parent().add_child(link_button)
@@ -131,6 +147,8 @@ func _load_level(index: int) -> void:
 	links.assign(board.button_links.duplicate(true))
 	plate_links.assign(board.plate_links.duplicate(true))
 	goblin_routes.assign(board.goblin_routes.duplicate(true))
+	patrol_avoid.assign(board.patrol_avoid)
+	patrol_forbidden.assign(board.patrol_forbidden)
 	events.assign(board.events.duplicate(true))
 	npc_type = board.npc_type
 	if npc_type.is_empty():
@@ -166,6 +184,8 @@ func _load_level(index: int) -> void:
 	editing_route = false
 	event_mode = ""
 	selected_button = Vector2i(-1, -1)
+	zone_mode = 0
+	zone_select.select(0)
 	canvas.custom_minimum_size = Vector2(rows[0].length() * TILE, rows.size() * TILE)
 	canvas.queue_redraw()
 
@@ -182,6 +202,10 @@ func _draw_map() -> void:
 			if symbol != "." and symbol != "#":
 				canvas.draw_string(font, rect.position + Vector2(6, 18), symbol,
 					HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.BLACK)
+	for cell in patrol_avoid:
+		canvas.draw_rect(Rect2(Vector2(cell * TILE), Vector2.ONE * TILE), Color(0.95, 0.7, 0.15, 0.38))
+	for cell in patrol_forbidden:
+		canvas.draw_rect(Rect2(Vector2(cell * TILE), Vector2.ONE * TILE), Color(0.25, 0.75, 0.95, 0.45))
 	for link in links:
 		canvas.draw_line(Vector2(link.button * TILE) + Vector2.ONE * TILE / 2,
 			Vector2(link.door * TILE) + Vector2.ONE * TILE / 2, Color("#60e8ff"), 3)
@@ -223,6 +247,21 @@ func _map_input(event: InputEvent) -> void:
 		return
 	var cell := Vector2i(event.position / TILE)
 	if cell.y < 0 or cell.y >= rows.size() or cell.x < 0 or cell.x >= rows[0].length():
+		return
+	if zone_mode != 0:
+		if rows[cell.y][cell.x] == "#":
+			return
+		var before := [cell in patrol_avoid, cell in patrol_forbidden]
+		patrol_avoid.erase(cell)
+		patrol_forbidden.erase(cell)
+		if not erase:
+			if zone_mode == 1:
+				patrol_avoid.append(cell)
+			else:
+				patrol_forbidden.append(cell)
+		if before != [cell in patrol_avoid, cell in patrol_forbidden]:
+			dirty = true
+			canvas.queue_redraw()
 		return
 	if not event_mode.is_empty():
 		if event is InputEventMouseButton and event.pressed:
@@ -295,6 +334,9 @@ func _map_input(event: InputEvent) -> void:
 		return
 	if rows[cell.y][cell.x] == value:
 		return
+	if value == "#":
+		patrol_avoid.erase(cell)
+		patrol_forbidden.erase(cell)
 	links = links.filter(func(link): return link.button != cell and link.door != cell)
 	plate_links = plate_links.filter(func(link): return link.plate != cell and link.door != cell)
 	vent_links = vent_links.filter(func(link): return link.first != cell and link.second != cell)
@@ -310,6 +352,9 @@ func _map_input(event: InputEvent) -> void:
 
 
 func _select(index: int) -> void:
+	zone_mode = 0
+	if zone_select != null:
+		zone_select.select(0)
 	selected = index
 	linking = false
 	linking_vents = false
@@ -320,6 +365,18 @@ func _select(index: int) -> void:
 	canvas.queue_redraw()
 
 
+func _select_zone_mode(index: int) -> void:
+	_select(selected)
+	zone_mode = index
+	zone_select.select(index)
+	if index == 1:
+		_status("Рисуй область редкого случайного брождения. ПКМ стирает.")
+	elif index == 2:
+		_status("Рисуй область, закрытую для случайного брождения. ПКМ стирает.")
+	else:
+		_status("Режим рисования клеток.")
+
+
 func _select_npc_type(index: int) -> void:
 	npc_type = NPC_TYPES[index].id
 	dirty = true
@@ -327,6 +384,8 @@ func _select_npc_type(index: int) -> void:
 
 
 func _start_linking() -> void:
+	zone_mode = 0
+	zone_select.select(0)
 	linking = not linking if link_kind == "button" else true
 	link_kind = "button"
 	linking_vents = false
@@ -347,6 +406,8 @@ func _start_plate_linking() -> void:
 
 
 func _start_vent_linking() -> void:
+	zone_mode = 0
+	zone_select.select(0)
 	linking_vents = not linking_vents
 	linking = false
 	deleting_links = false
@@ -358,6 +419,8 @@ func _start_vent_linking() -> void:
 
 
 func _start_deleting_links() -> void:
+	zone_mode = 0
+	zone_select.select(0)
 	deleting_links = not deleting_links
 	linking = false
 	linking_vents = false
@@ -369,6 +432,8 @@ func _start_deleting_links() -> void:
 
 
 func _start_route_editing() -> void:
+	zone_mode = 0
+	zone_select.select(0)
 	editing_route = not editing_route
 	linking = false
 	linking_vents = false
@@ -381,6 +446,8 @@ func _start_route_editing() -> void:
 
 
 func _start_event_linking(trigger: String) -> void:
+	zone_mode = 0
+	zone_select.select(0)
 	event_mode = "item_picked" if trigger == "item_picked" else "door_opened"
 	linking = false
 	linking_vents = false
@@ -533,6 +600,8 @@ func _save() -> void:
 	scene.get_node("Board").vent_links = vent_links.duplicate(true)
 	scene.get_node("Board").vent_links_configured = true
 	scene.get_node("Board").goblin_routes = goblin_routes.duplicate(true)
+	scene.get_node("Board").patrol_avoid.assign(patrol_avoid)
+	scene.get_node("Board").patrol_forbidden.assign(patrol_forbidden)
 	scene.get_node("Board").events = events.duplicate(true)
 	scene.get_node("Board").npc_type = npc_type
 	var output := PackedScene.new()

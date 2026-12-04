@@ -10,6 +10,8 @@ const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN,
 @export var vent_links: Array[Dictionary] = []
 @export var vent_links_configured := false
 @export var goblin_routes: Array[Dictionary] = []
+@export var patrol_avoid: Array[Vector2i] = []
+@export var patrol_forbidden: Array[Vector2i] = []
 @export var events: Array[Dictionary] = []
 @export var npc_type := ""
 
@@ -253,18 +255,74 @@ func walkable_cells_in(area: Rect2i) -> Array[Vector2i]:
 
 
 func has_clear_sight(from: Vector2i, to: Vector2i) -> bool:
-	var offset := to - from
-	var steps := maxi(absi(offset.x), absi(offset.y))
-	var previous := from
-	for step in range(1, steps + 1):
-		var point := from + Vector2i((Vector2(offset) * (float(step) / steps)).round())
+	if is_wall(from) or is_wall(to):
+		return false
+	var delta := to - from
+	var sx := signi(delta.x)
+	var sy := signi(delta.y)
+	var nx := absi(delta.x)
+	var ny := absi(delta.y)
+	var ix := 0
+	var iy := 0
+	var point := from
+	while ix < nx or iy < ny:
+		var cross_x := (1 + 2 * ix) * ny
+		var cross_y := (1 + 2 * iy) * nx
+		if cross_x == cross_y:
+			# A ray through a corner cannot pass through either adjoining wall.
+			if is_wall(point + Vector2i(sx, 0)) or is_wall(point + Vector2i(0, sy)):
+				return false
+			point += Vector2i(sx, sy)
+			ix += 1
+			iy += 1
+		elif cross_x < cross_y:
+			point.x += sx
+			ix += 1
+		else:
+			point.y += sy
+			iy += 1
 		if is_wall(point):
 			return false
-		if point.x != previous.x and point.y != previous.y:
-			if is_wall(Vector2i(point.x, previous.y)) and is_wall(Vector2i(previous.x, point.y)):
-				return false
-		previous = point
-	return not is_wall(to)
+	return true
+
+
+# These rules apply only to unassigned random patrols, not pursuit or authored routes.
+func random_patrol_reachable(start: Vector2i) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	var pending: Array[Vector2i] = [start]
+	var visited := {start: true}
+	var index := 0
+	while index < pending.size():
+		var cell := pending[index]
+		index += 1
+		for direction in DIRECTIONS:
+			var next := cell + direction
+			if visited.has(next) or next in patrol_forbidden or not is_walkable(next):
+				continue
+			visited[next] = true
+			pending.append(next)
+			result.append(next)
+	return result
+
+
+func random_patrol_next_step(start: Vector2i, target: Vector2i) -> Vector2i:
+	if target in patrol_forbidden or not is_walkable(target):
+		return start
+	if patrol_avoid.is_empty() and patrol_forbidden.is_empty():
+		return next_step(start, target)
+	var grid := AStarGrid2D.new()
+	grid.region = bounds
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	grid.update()
+	for y in range(bounds.position.y, bounds.end.y):
+		for x in range(bounds.position.x, bounds.end.x):
+			var cell := Vector2i(x, y)
+			if cell != start and (cell in patrol_forbidden or not is_walkable(cell)):
+				grid.set_point_solid(cell)
+			elif cell in patrol_avoid:
+				grid.set_point_weight_scale(cell, 5.0)
+	var path := grid.get_id_path(start, target)
+	return path[1] if path.size() >= 2 else start
 
 
 func next_step(from: Vector2i, to: Vector2i) -> Vector2i:
