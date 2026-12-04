@@ -398,8 +398,10 @@ func _draw() -> void:
 				draw_rect(tile.grow(-3), Color("#84727b"), false)
 				draw_string(ThemeDB.fallback_font, tile.position + Vector2(0, 19), "СТАРТ", HORIZONTAL_ALIGNMENT_CENTER, TILE_SIZE, 8, Color("#b6a2aa"))
 			elif cell in doors:
-				var textures := DoorArt.OPEN if cell in open_doors else DoorArt.CLOSED
-				draw_texture_rect(textures[door_styles[cell]], tile, false)
+				var is_open := cell in open_doors
+				var textures := DoorArt.OPEN if is_open else DoorArt.CLOSED
+				var tint := Color(0.82, 0.82, 0.82) if is_open else Color.WHITE
+				draw_texture_rect(textures[door_styles[cell]], tile, false, tint)
 			elif cell in buttons:
 				draw_rect(tile.grow(-8), BUTTON_COLOR)
 			elif cell in plates:
