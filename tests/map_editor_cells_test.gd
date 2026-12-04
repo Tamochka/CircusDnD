@@ -24,6 +24,7 @@ func _run() -> void:
 	editor.plate_links.clear()
 	editor.vent_links.clear()
 	editor.goblin_routes.clear()
+	editor.dragon_route.clear()
 	editor.events.clear()
 	editor._start_plate_linking()
 	click(editor, Vector2i(3, 1))

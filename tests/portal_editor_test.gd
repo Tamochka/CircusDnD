@@ -31,6 +31,7 @@ func _run() -> void:
 	editor.plate_links.clear()
 	editor.vent_links.clear()
 	editor.portal_switch_links.clear()
+	editor.dragon_route.clear()
 	editor.events.clear()
 
 	var a := Vector2i(3, 1)

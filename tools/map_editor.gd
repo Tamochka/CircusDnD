@@ -37,6 +37,7 @@ var portal_switch_links: Array[Dictionary] = []
 var goblin_routes: Array[Dictionary] = []
 var dragon_route: Array[Vector2i] = []
 var dragon_spawn_point := Vector2i(-1, -1)
+var dragon_spawn_chance := 0.1
 var patrol_avoid: Array[Vector2i] = []
 var patrol_forbidden: Array[Vector2i] = []
 var zone_mode := 0
@@ -107,6 +108,10 @@ var logic_act_counter_row: HBoxContainer
 var logic_act_delta: SpinBox
 var _logic_sync := false
 var _logic_snapshot: Dictionary = {}
+var settings_dialog: AcceptDialog
+var spawn_chance_spin: SpinBox
+var validation_dialog: AcceptDialog
+var validation_text: Label
 
 @onready var canvas: Control = %Canvas
 @onready var scroll: ScrollContainer = %Scroll
@@ -143,6 +148,7 @@ func _ready() -> void:
 	_add_toolbar_control(_make_icon_button("↷", "Повторить (Ctrl+Y)", _redo))
 	_add_toolbar_control(_make_icon_button("Новая", "Создать новую карту (Ctrl+N)", _open_new_map))
 	_add_toolbar_control(_make_icon_button("Размер", "Изменить размер и границы карты", _open_resize))
+	_add_toolbar_control(_make_icon_button("Проверить", "Проверить карту перед сохранением", _validate_map))
 	_add_toolbar_control(_make_icon_button("Логика", "Редактор логических блоков карты", _open_logic))
 	var npc_label := Label.new()
 	npc_label.text = "НПС:"
@@ -165,6 +171,8 @@ func _ready() -> void:
 	_add_toolbar_control(_make_tools_menu())
 	_build_resize_dialog()
 	_build_new_dialog()
+	_build_settings_dialog()
+	_build_validation_dialog()
 	_build_logic_dialog()
 	_load_level(current_level_index)
 	canvas.grab_focus()
@@ -205,6 +213,8 @@ func _make_tools_menu() -> MenuButton:
 	popup.add_item("Событие двери", 6)
 	popup.add_separator()
 	popup.add_item("Размер карты…", 7)
+	popup.add_item("Настройки карты…", 13)
+	popup.add_item("Проверить карту", 12)
 	popup.id_pressed.connect(_on_tool_selected)
 	return menu
 
@@ -223,6 +233,8 @@ func _on_tool_selected(id: int) -> void:
 		7: _open_resize()
 		8: _open_new_map()
 		9: _open_logic()
+		12: _validate_map()
+		13: _open_settings()
 
 
 func _build_resize_dialog() -> void:
@@ -317,6 +329,62 @@ func _build_new_dialog() -> void:
 	add_child(new_dialog)
 
 
+func _build_settings_dialog() -> void:
+	settings_dialog = AcceptDialog.new()
+	settings_dialog.title = "Настройки карты"
+	settings_dialog.ok_button_text = "Применить"
+	settings_dialog.min_size = Vector2i(460, 220)
+	settings_dialog.max_size = Vector2i(700, 220)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	var chance_row := HBoxContainer.new()
+	var chance_label := Label.new()
+	chance_label.text = "Шанс отложенного спавна дракона"
+	chance_row.add_child(chance_label)
+	spawn_chance_spin = SpinBox.new()
+	spawn_chance_spin.min_value = 0.0
+	spawn_chance_spin.max_value = 1.0
+	spawn_chance_spin.step = 0.01
+	spawn_chance_spin.allow_greater = false
+	spawn_chance_spin.allow_lesser = false
+	spawn_chance_spin.custom_minimum_size = Vector2(110, 1)
+	chance_row.add_child(spawn_chance_spin)
+	box.add_child(chance_row)
+	var hint := Label.new()
+	hint.text = "D появляется сразу. F использует этот шанс и ждёт безопасного момента, если игрок видит точку."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(hint)
+	settings_dialog.add_child(box)
+	settings_dialog.confirmed.connect(_apply_settings)
+	add_child(settings_dialog)
+
+
+func _open_settings() -> void:
+	spawn_chance_spin.value = dragon_spawn_chance
+	settings_dialog.popup_centered(Vector2i(480, 220))
+
+
+func _apply_settings() -> void:
+	_push_history()
+	dragon_spawn_chance = clampf(float(spawn_chance_spin.value), 0.0, 1.0)
+	dirty = true
+	_status("Настройки карты изменены. Сохрани карту.")
+
+
+func _build_validation_dialog() -> void:
+	validation_dialog = AcceptDialog.new()
+	validation_dialog.title = "Проверка карты"
+	validation_dialog.ok_button_text = "Закрыть"
+	validation_dialog.min_size = Vector2i(620, 360)
+	validation_dialog.max_size = Vector2i(900, 620)
+	validation_text = Label.new()
+	validation_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	validation_text.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	validation_text.custom_minimum_size = Vector2(560, 260)
+	validation_dialog.add_child(validation_text)
+	add_child(validation_dialog)
+
+
 func _open_new_map() -> void:
 	new_name.text = ""
 	new_folder.text = UserMaps.directory()
@@ -364,6 +432,7 @@ func _create_new_map() -> void:
 	board.goblin_routes.clear()
 	board.dragon_route.clear()
 	board.dragon_spawn_point = Vector2i(-1, -1)
+	board.dragon_spawn_chance = 0.1
 	board.patrol_avoid.clear()
 	board.patrol_forbidden.clear()
 	board.events.clear()
@@ -401,6 +470,127 @@ func _blank_rows(width: int, height: int) -> Array[String]:
 	var start_y := clampi(height / 2, 1, height - 2)
 	made[start_y] = _replace_cell(made[start_y], start_x, "P")
 	return made
+
+
+func _map_validation_errors() -> PackedStringArray:
+	var errors := PackedStringArray()
+	if rows.is_empty() or rows[0].is_empty():
+		errors.append("Карта пустая.")
+		return errors
+	var width := rows[0].length()
+	var height := rows.size()
+	for y in range(height):
+		if rows[y].length() != width:
+			errors.append("Строки карты должны быть одной длины.")
+			continue
+		for x in range(width):
+			var symbol := rows[y][x]
+			if symbol not in SYMBOLS and not DoorArt.is_door(symbol):
+				errors.append("Неизвестный символ «%s» в клетке (%d, %d)." % [symbol, x, y])
+			if x == 0 or y == 0 or x == width - 1 or y == height - 1:
+				if symbol != "#":
+					errors.append("Граница карты должна быть стеной: (%d, %d)." % [x, y])
+	if "\n".join(rows).count("P") != 1:
+		errors.append("На карте должен быть ровно один игрок P.")
+	if "\n".join(rows).count("D") > 1:
+		errors.append("На карте может быть только один непосредственный дракон D.")
+	if "\n".join(rows).count("F") > 1:
+		errors.append("На карте может быть только одна точка спавна дракона F.")
+	if dragon_spawn_chance < 0.0 or dragon_spawn_chance > 1.0:
+		errors.append("Шанс спавна дракона должен быть от 0 до 1.")
+
+	var dragon_origins: Array[Vector2i] = _cells_of(rows, "D")
+	dragon_origins.append_array(_cells_of(rows, "F"))
+	for origin in dragon_origins:
+		if not _dragon_origin_is_clear(origin):
+			errors.append("Дракону в (%d, %d) нужно свободное место 2×2." % [origin.x, origin.y])
+
+	for index in range(links.size()):
+		var link: Dictionary = links[index]
+		var button: Vector2i = link.get("button", Vector2i(-1, -1))
+		var door: Vector2i = link.get("door", Vector2i(-1, -1))
+		if _symbol_at(button) != "B":
+			errors.append("Связь кнопки %d начинается не с B." % (index + 1))
+		if not DoorArt.is_door(_symbol_at(door)):
+			errors.append("Связь кнопки %d указывает не на дверь." % (index + 1))
+	for index in range(plate_links.size()):
+		var link: Dictionary = plate_links[index]
+		var plate: Vector2i = link.get("plate", Vector2i(-1, -1))
+		var door: Vector2i = link.get("door", Vector2i(-1, -1))
+		if _symbol_at(plate) != "T":
+			errors.append("Связь плиты %d начинается не с T." % (index + 1))
+		if not DoorArt.is_door(_symbol_at(door)):
+			errors.append("Связь плиты %d указывает не на дверь." % (index + 1))
+	for index in range(vent_links.size()):
+		var link: Dictionary = vent_links[index]
+		var first: Vector2i = link.get("first", Vector2i(-1, -1))
+		var second: Vector2i = link.get("second", Vector2i(-1, -1))
+		if _symbol_at(first) != "V" or _symbol_at(second) != "V" or first == second:
+			errors.append("Связь вентиляции %d должна соединять две разные V." % (index + 1))
+	for index in range(portal_switch_links.size()):
+		var link: Dictionary = portal_switch_links[index]
+		if _symbol_at(link.get("portal", Vector2i(-1, -1))) != "V":
+			errors.append("Связь переключателя %d указывает не на V." % (index + 1))
+		if _symbol_at(link.get("switch", Vector2i(-1, -1))) != "S":
+			errors.append("Связь переключателя %d указывает не на S." % (index + 1))
+
+	for index in range(goblin_routes.size()):
+		var route: Dictionary = goblin_routes[index]
+		var start: Vector2i = route.get("start", Vector2i(-1, -1))
+		if _symbol_at(start) != "G":
+			errors.append("Маршрут гоблина %d начинается не с G." % (index + 1))
+		for point in route.get("points", []):
+			if not point is Vector2i or _symbol_at(point) not in [".", "V", "I", "M", "T"]:
+				errors.append("Маршрут гоблина %d содержит непроходимую точку." % (index + 1))
+	for zone_name in ["patrol_avoid", "patrol_forbidden"]:
+		var zone: Array[Vector2i] = patrol_avoid if zone_name == "patrol_avoid" else patrol_forbidden
+		for cell in zone:
+			if not _in_bounds(cell, width, height) or _symbol_at(cell) == "#":
+				errors.append("Зона «%s» содержит клетку вне проходного поля." % zone_name)
+
+	if not dragon_route.is_empty() and _dragon_route_anchor() == Vector2i(-1, -1):
+		errors.append("Маршруту дракона нужен D или F на карте.")
+	for point in dragon_route:
+		if not _dragon_origin_is_clear(point):
+			errors.append("Маршрут дракона содержит точку без свободного места 2×2.")
+
+	for index in range(events.size()):
+		var event: Dictionary = events[index]
+		var trigger := str(event.get("trigger", ""))
+		var action := str(event.get("action", ""))
+		var source: Vector2i = event.get("source", Vector2i(-1, -1))
+		var target: Vector2i = event.get("target", Vector2i(-1, -1))
+		var expected_source := "I" if trigger == "item_picked" else "B" if trigger == "door_opened" else ""
+		if expected_source.is_empty() or _symbol_at(source) != expected_source:
+			errors.append("Событие %d имеет неверный источник." % (index + 1))
+		if action == "spawn_item" and _symbol_at(target) not in [".", "I"]:
+			errors.append("Событие предмета %d должно указывать на пол или I." % (index + 1))
+		elif action == "open_doors" and not DoorArt.is_door(_symbol_at(target)):
+			errors.append("Событие двери %d должно указывать на дверь." % (index + 1))
+		elif action not in ["spawn_item", "open_doors"]:
+			errors.append("Событие %d содержит неизвестное действие." % (index + 1))
+
+	var logic_error := _validate_logic_scripts() if not rows.is_empty() else ""
+	if not logic_error.is_empty():
+		errors.append(logic_error)
+	return errors
+
+
+func _symbol_at(cell: Vector2i) -> String:
+	if rows.is_empty() or not _in_bounds(cell, rows[0].length(), rows.size()):
+		return ""
+	return rows[cell.y][cell.x]
+
+
+func _validate_map() -> void:
+	var errors := _map_validation_errors()
+	if errors.is_empty():
+		validation_text.text = "Карта корректна. Можно сохранять и запускать."
+		_status("Проверка пройдена: ошибок не найдено.")
+	else:
+		validation_text.text = "Найдено ошибок: %d\n\n%s" % [errors.size(), "\n".join(errors)]
+		_status("Проверка не пройдена: %s" % errors[0])
+	validation_dialog.popup_centered(Vector2i(680, 420))
 
 
 func _build_logic_dialog() -> void:
@@ -1175,6 +1365,7 @@ func _snapshot() -> Dictionary:
 		"goblin_routes": goblin_routes.duplicate(true),
 		"dragon_route": dragon_route.duplicate(),
 		"dragon_spawn_point": dragon_spawn_point,
+		"dragon_spawn_chance": dragon_spawn_chance,
 		"patrol_avoid": patrol_avoid.duplicate(),
 		"patrol_forbidden": patrol_forbidden.duplicate(),
 		"events": events.duplicate(true),
@@ -1202,6 +1393,7 @@ func _restore(state: Dictionary) -> void:
 	goblin_routes.assign(state.goblin_routes.duplicate(true))
 	dragon_route.assign(state.get("dragon_route", []))
 	dragon_spawn_point = state.get("dragon_spawn_point", Vector2i(-1, -1))
+	dragon_spawn_chance = float(state.get("dragon_spawn_chance", 0.1))
 	patrol_avoid.assign(state.patrol_avoid)
 	patrol_forbidden.assign(state.patrol_forbidden)
 	events.assign(state.events.duplicate(true))
@@ -1361,6 +1553,7 @@ func _load_level(index: int) -> void:
 	var board: GridBoard = scene.get_node("Board")
 	rows.assign(board.layout.strip_edges().split("\n", false))
 	dragon_spawn_point = _find_cell("F")
+	dragon_spawn_chance = board.dragon_spawn_chance
 	links.assign(board.button_links.duplicate(true))
 	plate_links.assign(board.plate_links.duplicate(true))
 	goblin_routes.assign(board.goblin_routes.duplicate(true))
@@ -2023,6 +2216,12 @@ func _delete_link_at(point: Vector2) -> void:
 
 
 func _save() -> void:
+	var validation_errors := _map_validation_errors()
+	if not validation_errors.is_empty():
+		validation_text.text = "Найдено ошибок: %d\n\n%s" % [validation_errors.size(), "\n".join(validation_errors)]
+		validation_dialog.popup_centered(Vector2i(680, 420))
+		_status("Карта не сохранена: %s" % validation_errors[0])
+		return
 	var map := "\n".join(rows)
 	for symbol in ["P"]:
 		if map.count(symbol) != 1:
@@ -2056,6 +2255,7 @@ func _save() -> void:
 	scene.get_node("Board").goblin_routes = goblin_routes.duplicate(true)
 	scene.get_node("Board").dragon_route.assign(dragon_route)
 	scene.get_node("Board").dragon_spawn_point = dragon_spawn_point
+	scene.get_node("Board").dragon_spawn_chance = dragon_spawn_chance
 	scene.get_node("Board").patrol_avoid.assign(patrol_avoid)
 	scene.get_node("Board").patrol_forbidden.assign(patrol_forbidden)
 	scene.get_node("Board").events = events.duplicate(true)

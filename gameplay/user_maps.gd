@@ -3,7 +3,7 @@ extends RefCounted
 const FOLDER := "Пользовательские карты"
 const EXT := "circusmap"
 const BASE := "res://scenes/playground.tscn"
-const FIELDS := ["layout", "button_links", "plate_links", "vent_links", "vent_links_configured", "portal_switch_links", "goblin_routes", "dragon_route", "dragon_spawn_point", "patrol_avoid", "patrol_forbidden", "events", "logic_scripts", "npc_type"]
+const FIELDS := ["layout", "button_links", "plate_links", "vent_links", "vent_links_configured", "portal_switch_links", "goblin_routes", "dragon_route", "dragon_spawn_point", "dragon_spawn_chance", "patrol_avoid", "patrol_forbidden", "events", "logic_scripts", "npc_type"]
 const DICTS := ["button_links", "plate_links", "vent_links", "portal_switch_links", "goblin_routes", "events", "logic_scripts"]
 const VECTORS := ["dragon_route", "patrol_avoid", "patrol_forbidden"]
 
@@ -54,6 +54,9 @@ static func read_map(path: String) -> Dictionary:
 	if not data.get("npc_type", "") is String or not data.get("vent_links_configured", true) is bool:
 		return {}
 	if not data.get("dragon_spawn_point", Vector2i(-1, -1)) is Vector2i:
+		return {}
+	var dragon_spawn_chance = data.get("dragon_spawn_chance", 0.1)
+	if typeof(dragon_spawn_chance) not in [TYPE_INT, TYPE_FLOAT] or float(dragon_spawn_chance) < 0.0 or float(dragon_spawn_chance) > 1.0:
 		return {}
 	for entry in data.get("button_links", []):
 		if not entry.get("button") is Vector2i or not entry.get("door") is Vector2i:
