@@ -4,6 +4,11 @@
 [ext_resource type="Texture2D" uid="uid://d370i4fgtiil8" path="res://assets/characters/doll/chibi.png" id="chibi"]
 [ext_resource type="Texture2D" uid="uid://c8u12dunc7b8u" path="res://assets/items/dressing_comb.png" id="item"]
 [ext_resource type="Script" uid="uid://165go6atdwuk" path="res://gameplay/chamber_level.gd" id="level"]
+[ext_resource type="Texture2D" path="res://assets/characters/doll/emotion_expressive.png" id="emotion_expressive"]
+[ext_resource type="Texture2D" path="res://assets/characters/doll/emotion_irritated.png" id="emotion_irritated"]
+[ext_resource type="Texture2D" path="res://assets/characters/doll/emotion_kind.png" id="emotion_kind"]
+[ext_resource type="Texture2D" path="res://assets/characters/doll/emotion_fear.png" id="emotion_fear"]
+[ext_resource type="Texture2D" path="res://assets/rooms/doll_room.png" id="room"]
 
 [node name="Doll" unique_id=754162448 instance=ExtResource("base")]
 script = ExtResource("level")
@@ -11,7 +16,16 @@ item_name = "гребень"
 search_hint = "Гребень лежит в нижнем шкафу в правом крыле, у восточной стены. Дойди по главному проходу и заберись внутрь."
 reminder = PackedStringArray("Ты ещё не нашёл? Нижний шкаф в правом крыле. Дверца тугая, тяни на себя.", "И не смотри на других артистов. Смотри на меня. Я жду. Я умею ждать. Правда, недолго.")
 acceptance = PackedStringArray("Дай сюда… Вот. Теперь локон держится. Смотри, Огонёк: этот поклон я придумала для тебя одного.", "Слышишь щелчок? Я отперла тебе дверь. Приходи на мой номер. Я оставлю тебе место в первом ряду. И не смей опаздывать.")
+acceptance_emotions = PackedInt32Array(2, 2)
+reminder_emotions = PackedInt32Array(1, 3)
 item_in_cabinet = true
+
+[node name="RoomBackground" type="Sprite2D" parent="."]
+position = Vector2(480, 224)
+scale = Vector2(0.5, 0.5)
+z_index = -2
+modulate = Color(1, 1, 1, 0.24)
+texture = ExtResource("room")
 
 [node name="Board" parent="." index="0" unique_id=856785371]
 layout = "##############################
@@ -41,7 +55,10 @@ goblin_routes = Array[Dictionary]([{
 [node name="CardArtist" parent="." index="2" unique_id=805727202]
 speaker_id = "doll"
 display_name = "Кукла"
-portrait = null
+portrait = ExtResource("emotion_expressive")
+portrait_emotions = Array[Texture2D]([ExtResource("emotion_expressive"), ExtResource("emotion_irritated"), ExtResource("emotion_kind"), ExtResource("emotion_fear")])
+emotion_by_line = PackedInt32Array(0, 0, 3)
+portrait_crop = Rect2(0, 0, 1, 1)
 lines = PackedStringArray("Огонёк… ну наконец-то. Смотри, что Дракон сделал с моим лицом. А волосы? Волосы я всё ещё могу привести в порядок. Принеси мой гребень.", "Я оставила его в нижнем шкафу в правом крыле. Там темно и пахнет пылью, зато никто не смотрит. Заберись внутрь — на нижней полке.", "И слушай: если услышишь бубенцы, не беги. Залезь в любой шкаф и пережди. Гоблины не заглядывают туда, где скучно.")
 
 [node name="Chibi" parent="CardArtist" index="0" unique_id=1796891857]

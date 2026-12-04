@@ -8,6 +8,7 @@ signal closed
 var _lines: Array[Dictionary] = []
 var _line_index := 0
 var _portrait_crop: Rect2
+var _default_portrait: Texture2D
 
 @onready var _portrait_frame: Control = %PortraitFrame
 @onready var _portrait_clip: Control = %PortraitClip
@@ -33,9 +34,8 @@ func open_dialogue(
 	_lines = lines
 	_line_index = 0
 	_portrait_crop = portrait_crop
-	_portrait.texture = portrait_texture
+	_default_portrait = portrait_texture
 	_portrait.rotation_degrees = portrait_rotation_degrees
-	_portrait_frame.visible = portrait_texture != null
 	_show_line()
 	show()
 	_fit_portrait()
@@ -72,8 +72,12 @@ func _show_line() -> void:
 	var data := _lines[_line_index]
 	_speaker.text = data.get("speaker_name", data.get("speaker_id", ""))
 	_line.text = data.get("text", "")
+	var line_portrait := data.get("portrait", _default_portrait) as Texture2D
+	_portrait.texture = line_portrait
+	_portrait_frame.visible = line_portrait != null
 	var caption := "Закрыть" if _line_index == _lines.size() - 1 else "Дальше"
 	_next.text = "%s  [%s]" % [caption, OS.get_keycode_string(KeyBindings.key_for("interact"))]
+	_fit_portrait()
 
 
 func _fit_portrait() -> void:

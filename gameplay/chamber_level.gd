@@ -4,6 +4,8 @@ extends "res://gameplay/playground.gd"
 @export var search_hint := ""
 @export var reminder: PackedStringArray
 @export var acceptance: PackedStringArray
+@export var reminder_emotions: PackedInt32Array
+@export var acceptance_emotions: PackedInt32Array
 @export var item_in_cabinet := false
 
 var requested := false
@@ -64,9 +66,11 @@ func _talk_to_npc() -> void:
 		board.exit_open = true
 		board.queue_redraw()
 		npc.lines = acceptance
+		npc.emotion_by_line = acceptance_emotions
 		_update_inventory()
 	elif not board.exit_open:
 		npc.lines = reminder
+		npc.emotion_by_line = reminder_emotions
 	super()
 	_show_objective()
 

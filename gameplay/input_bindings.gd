@@ -11,7 +11,7 @@ const DEFAULTS := {
 	"restart": KEY_R,
 	"toggle_speed": KEY_F,
 }
-const SMOOTH_MOVE_SECONDS := 0.12
+const SMOOTH_MOVE_SECONDS := 0.24
 
 static var _keys: Dictionary = {}
 static var fast_mode := false
