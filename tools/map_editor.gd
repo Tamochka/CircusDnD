@@ -61,6 +61,7 @@ var level_entries: Array[Dictionary] = []
 var npc_type := "card_artist"
 var npc_type_select: OptionButton
 var undo_stack: Array[Dictionary] = []
+var _hover_cell := Vector2i(-1, -1)
 var redo_stack: Array[Dictionary] = []
 var _suspend_history := false
 var resize_dialog: AcceptDialog
@@ -149,6 +150,7 @@ func _ready() -> void:
 	_add_toolbar_control(_make_icon_button("Новая", "Создать новую карту (Ctrl+N)", _open_new_map))
 	_add_toolbar_control(_make_icon_button("Размер", "Изменить размер и границы карты", _open_resize))
 	_add_toolbar_control(_make_icon_button("Проверить", "Проверить карту перед сохранением", _validate_map))
+	_add_toolbar_control(_make_icon_button("▶ Играть", "Сохранить и сразу сыграть эту карту", _play_test))
 	_add_toolbar_control(_make_icon_button("Логика", "Редактор логических блоков карты", _open_logic))
 	var npc_label := Label.new()
 	npc_label.text = "НПС:"
@@ -176,7 +178,7 @@ func _ready() -> void:
 	_build_logic_dialog()
 	_load_level(current_level_index)
 	canvas.grab_focus()
-	_status("Рисуй мышью; ПКМ стирает, Ctrl+Z — отмена. «Новая», «Размер», «Логика» — карта, границы и скрипты.")
+	_status("Рисуй мышью; ПКМ стирает, Ctrl+Z — отмена, Ctrl+S — сохранить, «▶ Играть» — проверить в игре. «Новая», «Размер», «Логика» — карта, границы и скрипты.")
 
 
 func _add_toolbar_control(control: Control) -> void:
@@ -1476,6 +1478,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif event.keycode == KEY_N:
 		_open_new_map()
 		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_S:
+		_save()
+		get_viewport().set_input_as_handled()
 
 
 func _refresh_level_entries() -> void:
@@ -1668,6 +1673,23 @@ func _draw_map() -> void:
 			previous_dragon = point
 	if selected_button != Vector2i(-1, -1):
 		canvas.draw_rect(Rect2(Vector2(selected_button * TILE), Vector2.ONE * TILE), Color.WHITE, false, 2)
+	_draw_hover(font)
+
+
+## Highlight the cell under the mouse and label it with its coordinates and
+## symbol, so routes, logic sources and links can be authored precisely.
+func _draw_hover(font: Font) -> void:
+	if _hover_cell.y < 0 or _hover_cell.y >= rows.size() or _hover_cell.x < 0 or _hover_cell.x >= rows[_hover_cell.y].length():
+		return
+	var rect := Rect2(Vector2(_hover_cell * TILE), Vector2.ONE * TILE)
+	canvas.draw_rect(rect, Color(1, 1, 1, 0.12))
+	canvas.draw_rect(rect, Color(1, 0.95, 0.6, 0.9), false, 1.5)
+	var caption := "%d,%d  %s" % [_hover_cell.x, _hover_cell.y, rows[_hover_cell.y][_hover_cell.x]]
+	var at := rect.position + Vector2(2, -4)
+	if at.y < 12:
+		at.y = rect.end.y + 12
+	canvas.draw_string_outline(font, at, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0.08, 0.05, 0.08))
+	canvas.draw_string(font, at, caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.95, 0.7))
 
 
 func _wall_region(cell: Vector2i) -> Rect2:
@@ -1700,6 +1722,11 @@ func _dragon_route_anchor() -> Vector2i:
 func _map_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		canvas.grab_focus()
+	if event is InputEventMouseMotion:
+		var hovered := Vector2i((event as InputEventMouseMotion).position / TILE)
+		if hovered != _hover_cell:
+			_hover_cell = hovered
+			canvas.queue_redraw()
 	# Middle-button drag pans the map; the wheel scrolls it (Shift — horizontally).
 	if event is InputEventMouseButton:
 		var mouse := event as InputEventMouseButton
@@ -2216,7 +2243,14 @@ func _delete_link_at(point: Vector2) -> void:
 
 
 func _save() -> void:
-	var validation_errors := _map_validation_errors()
+	# A route left over from a deleted dragon can't be fixed by the user anymore:
+	# drop it instead of blocking the save.
+	if not dragon_route.is_empty() and _find_cell("D") == Vector2i(-1, -1) and _find_cell("F") == Vector2i(-1, -1):
+		dragon_route.clear()
+	var validation_errors: Array[String] = []
+	for error in _map_validation_errors():
+		if error not in validation_errors:
+			validation_errors.append(error)
 	if not validation_errors.is_empty():
 		validation_text.text = "Найдено ошибок: %d\n\n%s" % [validation_errors.size(), "\n".join(validation_errors)]
 		validation_dialog.popup_centered(Vector2i(680, 420))
@@ -2277,6 +2311,21 @@ func _save() -> void:
 	dirty = false
 	var saved_name: String = level_entries[current_level_index].name if current_level_index < level_entries.size() else current_scene_path.get_file()
 	_status("Сохранено: %s" % saved_name)
+
+
+## Save, then launch the map exactly as a player would see it.
+func _play_test() -> void:
+	_save()
+	if dirty:
+		return
+	if current_scene_path.get_extension() == UserMaps.EXT:
+		var packed := UserMaps.playable(current_scene_path)
+		if packed == null:
+			_status("Не удалось открыть карту для игры.")
+			return
+		get_tree().change_scene_to_packed(packed)
+	else:
+		get_tree().change_scene_to_file(current_scene_path)
 
 
 func _status(message: String) -> void:

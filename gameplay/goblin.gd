@@ -30,9 +30,15 @@ const GOBLIN_ANIMATIONS := {
 		preload("res://assets/characters/goblin/front_walk_b.png"),
 	],
 	"idle_left": [preload("res://assets/characters/goblin/side_idle_left.png")],
-	"walk_left": [preload("res://assets/characters/goblin/side_walk_left.png")],
+	"walk_left": [
+		preload("res://assets/characters/goblin/side_walk_left.png"),
+		preload("res://assets/characters/goblin/side_idle_left.png"),
+	],
 	"idle_right": [preload("res://assets/characters/goblin/side_idle_right.png")],
-	"walk_right": [preload("res://assets/characters/goblin/side_walk_right.png")],
+	"walk_right": [
+		preload("res://assets/characters/goblin/side_walk_right.png"),
+		preload("res://assets/characters/goblin/side_idle_right.png"),
+	],
 	"idle_up": [preload("res://assets/characters/goblin/back_idle.png")],
 	"walk_up": [
 		preload("res://assets/characters/goblin/back_walk_a.png"),
@@ -82,6 +88,9 @@ func _ready() -> void:
 		for texture in GOBLIN_ANIMATIONS[animation_name]:
 			frames.add_frame(animation_name, texture)
 	_sprite.sprite_frames = frames
+	var outline := ShaderMaterial.new()
+	outline.shader = preload("res://gameplay/sprite_outline.gdshader")
+	_sprite.material = outline
 	add_child(_sprite)
 
 
@@ -95,10 +104,15 @@ func _process(_delta: float) -> void:
 		direction_name = "left"
 	elif facing == Vector2i.RIGHT:
 		direction_name = "right"
-	var moving := position.distance_to(GridBoard.center_of(cell)) > 0.1
+	var remaining := position.distance_to(GridBoard.center_of(cell))
+	var moving := remaining > 0.1
 	var animation_name := ("walk_" if moving else "idle_") + direction_name
 	if _sprite.animation != animation_name:
 		_sprite.play(animation_name)
+	# Little waddle-hop while walking, matching the player's movement feel.
+	var hop := sin((1.0 - clampf(remaining / GridBoard.TILE_SIZE, 0.0, 1.0)) * PI) if moving else 0.0
+	_sprite.position.y = -2.0 - hop * 2.5
+	_sprite.rotation = sin(Time.get_ticks_msec() * 0.012) * 0.06 * hop
 
 
 func place_at(destination: Vector2i) -> void:
@@ -187,6 +201,9 @@ func sees(target: Vector2i, board: GridBoard) -> bool:
 
 func hears(target: Vector2i, player_moved: bool, board: GridBoard) -> bool:
 	if not player_moved or hearing_range <= 0:
+		return false
+	# A cardinal path cannot be shorter than Manhattan distance.
+	if absi(target.x - cell.x) + absi(target.y - cell.y) > hearing_range:
 		return false
 	var distance := board.path_length(cell, target)
 	return distance >= 0 and distance <= hearing_range
@@ -295,6 +312,14 @@ func _return_step(board: GridBoard) -> void:
 		_patrol_target = UNKNOWN_CELL
 
 
+## Переводит гоблина на другой маршрут патруля (например, после тревоги).
+func set_patrol_route(points: Array[Vector2i]) -> void:
+	patrol_route = points
+	_patrol_target = UNKNOWN_CELL
+	_route_index = -1
+	_pause_turns = 0
+
+
 func _patrol_step(board: GridBoard) -> void:
 	if _pause_turns > 0:
 		_pause_turns -= 1
@@ -315,29 +340,36 @@ func _patrol_step(board: GridBoard) -> void:
 		_scan_next_direction()
 		return
 
-	var step := _patrol_next_step(board, _patrol_target)
-	if step == cell:
+	var path := _patrol_path(board, _patrol_target)
+	if path.size() < 2:
 		_patrol_target = UNKNOWN_CELL
 		next_patrol_cell = cell
 		_scan_next_direction()
 		return
 
-	move_to(step)
+	move_to(path[1])
 	if cell == _patrol_target:
 		_patrol_target = UNKNOWN_CELL
 		_pause_turns = patrol_pause_turns
 		next_patrol_cell = cell
 		_scan_next_direction()
 	else:
-		next_patrol_cell = _patrol_next_step(board, _patrol_target)
+		# The same path already knows the following cell, so facing the arrow
+		# does not need a second A* query.
+		next_patrol_cell = path[2] if path.size() >= 3 else cell
 		if next_patrol_cell != cell:
 			face(next_patrol_cell - cell)
 
 
-func _patrol_next_step(board: GridBoard, target: Vector2i) -> Vector2i:
+func _patrol_path(board: GridBoard, target: Vector2i) -> Array[Vector2i]:
 	if patrol_route.is_empty():
-		return board.random_patrol_next_step(cell, target)
-	return board.next_step(cell, target)
+		return board.random_patrol_path(cell, target)
+	return board.next_path(cell, target)
+
+
+func _patrol_next_step(board: GridBoard, target: Vector2i) -> Vector2i:
+	var path := _patrol_path(board, target)
+	return path[1] if path.size() >= 2 else cell
 
 
 func _pick_patrol_target(board: GridBoard) -> Vector2i:
@@ -352,10 +384,17 @@ func _pick_patrol_target(board: GridBoard) -> Vector2i:
 	var area := patrol_zone
 	if area.size.x <= 0 or area.size.y <= 0:
 		area = board.bounds
+	var reachable := board.patrol_topology_reachable(cell)
+	if reachable.is_empty():
+		return UNKNOWN_CELL
+	# The full map is the common case and can be sampled in O(1) instead of
+	# scanning thousands of cells several times per goblin.
+	if area == board.bounds:
+		return _pick_full_map_target(board, reachable)
 	var candidates: Array[Vector2i] = []
 	var far_candidates: Array[Vector2i] = []
-	for candidate in board.random_patrol_reachable(cell):
-		if not area.has_point(candidate):
+	for candidate in reachable:
+		if not area.has_point(candidate) or board.is_occupied(candidate):
 			continue
 		candidates.append(candidate)
 		if maxi(absi(candidate.x - cell.x), absi(candidate.y - cell.y)) >= 3:
@@ -383,6 +422,25 @@ func _pick_patrol_target(board: GridBoard) -> Vector2i:
 	return UNKNOWN_CELL
 
 
+func _pick_full_map_target(board: GridBoard, reachable: Array[Vector2i]) -> Vector2i:
+	var fallback := UNKNOWN_CELL
+	var attempts := mini(reachable.size(), 24)
+	for _i in range(attempts):
+		var candidate: Vector2i = reachable[_random.randi_range(0, reachable.size() - 1)]
+		if board.is_occupied(candidate):
+			continue
+		if fallback == UNKNOWN_CELL:
+			fallback = candidate
+		# Prefer targets at least three cells away, matching the old scan.
+		if maxi(absi(candidate.x - cell.x), absi(candidate.y - cell.y)) < 3:
+			continue
+		# Avoid cells stay possible, but roughly eight times rarer.
+		if candidate in board.patrol_avoid and _random.randf() > 0.125:
+			continue
+		return candidate
+	return fallback
+
+
 func _scan_next_direction() -> void:
 	var direction: Vector2i = SCAN_DIRECTIONS[_scan_index % SCAN_DIRECTIONS.size()]
 	_scan_index += 1
@@ -392,9 +450,37 @@ func _scan_next_direction() -> void:
 func _set_state(new_state: int, force := false) -> void:
 	if state == new_state and not force:
 		return
+	var was_alerted := is_alerted()
 	state = new_state
 	state_changed.emit(state)
+	if not force and is_inside_tree():
+		if state == State.CHASE:
+			_pop_mark("!", Color("#ff5c5c"))
+		elif is_alerted() and not was_alerted:
+			_pop_mark("?", Color("#ffd166"))
 	queue_redraw()
+
+
+## Comic-style "!"/"?" that pops above the goblin's head when it notices you.
+func _pop_mark(text: String, color: Color) -> void:
+	var mark := Label.new()
+	mark.text = text
+	mark.z_index = 25
+	mark.add_theme_font_size_override("font_size", 16)
+	mark.add_theme_color_override("font_color", color)
+	mark.add_theme_color_override("font_outline_color", Color(0.12, 0.04, 0.08))
+	mark.add_theme_constant_override("outline_size", 5)
+	mark.size = Vector2(20, 20)
+	mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mark.position = Vector2(-10, -34)
+	mark.pivot_offset = Vector2(10, 18)
+	mark.scale = Vector2(0.2, 0.2)
+	add_child(mark)
+	var tween := mark.create_tween()
+	tween.tween_property(mark, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(0.55)
+	tween.tween_property(mark, "modulate:a", 0.0, 0.25)
+	tween.tween_callback(mark.queue_free)
 
 
 func _draw() -> void:
@@ -418,6 +504,13 @@ func _draw() -> void:
 
 func _draw_vision() -> void:
 	if _board == null:
+		return
+	# On crowded stress maps most cones are off-screen. Skip their per-cell
+	# sight checks and draw calls entirely.
+	var canvas_scale := maxf(get_global_transform_with_canvas().get_scale().x, 1.0)
+	var margin := float(sight_range * GridBoard.TILE_SIZE) * canvas_scale
+	var screen_origin := get_global_transform_with_canvas().origin
+	if not get_viewport_rect().grow(margin).has_point(screen_origin):
 		return
 
 	var color := Color(1.0, 0.8, 0.35, 0.08)

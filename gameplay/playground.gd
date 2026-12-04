@@ -1,6 +1,7 @@
 extends Node2D
 
 const KeyBindings = preload("res://gameplay/input_bindings.gd")
+const GridFX = preload("res://gameplay/fx.gd")
 
 const DASH_RECHARGE_STEPS := 5
 @export_range(1, 10) var capture_turns := 3
@@ -20,8 +21,15 @@ var _random := RandomNumberGenerator.new()
 var inventory: Array[String] = []
 var inventory_label: Label
 var inventory_icons: HBoxContainer
+var logic_flags: Dictionary = {}
+var logic_counters: Dictionary = {}
+var logic_message: Label
+var _logic_running := false
+var _logic_message_tween: Tween
 var proximity_turns: Dictionary = {}
 var catch_overlay: Control
+var _last_player_cell := Vector2i(-1, -1)
+var _caught_fx_played := false
 
 var _hideout_exit: Vector2i
 var _hideout_exit_direction := Vector2i.ZERO
@@ -95,6 +103,16 @@ func _ready() -> void:
 	inventory_icons.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	inventory_icons.add_theme_constant_override("separation", 6)
 	hud.add_child(inventory_icons)
+	logic_message = Label.new()
+	logic_message.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	logic_message.position = Vector2(-320, 84)
+	logic_message.size = Vector2(640, 44)
+	logic_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	logic_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	logic_message.add_theme_font_size_override("font_size", 20)
+	logic_message.add_theme_color_override("font_color", Color("f4dfbd"))
+	hud.add_child(logic_message)
+	logic_message.hide()
 	_style_hud()
 	_create_catch_overlay()
 	_update_inventory()
@@ -118,7 +136,7 @@ func _ready() -> void:
 	camera.start_at(player.position, Vector2(board.bounds.size) * GridBoard.TILE_SIZE)
 	dialogue.visibility_changed.connect(_update_hud_visibility)
 	$HUD/Panel/Margin/Rows/Controls.text = (
-		"%s/%s/%s/%s — шаг   Shift + направление — рывок   %s — действие   %s — ждать   %s — заново   %s — темп"
+		"%s/%s/%s/%s — шаг   Shift + направление — рывок   %s — действие   %s — ждать   %s — заново"
 		% [
 			OS.get_keycode_string(KeyBindings.key_for("move_up")),
 			OS.get_keycode_string(KeyBindings.key_for("move_left")),
@@ -127,7 +145,6 @@ func _ready() -> void:
 			OS.get_keycode_string(KeyBindings.key_for("interact")),
 			OS.get_keycode_string(KeyBindings.key_for("wait")),
 			OS.get_keycode_string(KeyBindings.key_for("restart")),
-			OS.get_keycode_string(KeyBindings.key_for("toggle_speed")),
 		]
 	)
 	_update_status()
@@ -165,11 +182,12 @@ func _configure_npc() -> void:
 	var profile: Dictionary = profiles.get(board.npc_type, {})
 	if profile.is_empty():
 		return
-	npc.speaker_id = profile.id
-	npc.display_name = profile.name
-	var chibi := npc.get_node_or_null("Chibi") as Sprite2D
-	if chibi != null:
-		chibi.texture = load(profile.texture)
+	for npc_instance in npcs:
+		npc_instance.speaker_id = profile.id
+		npc_instance.display_name = profile.name
+		var chibi := npc_instance.get_node_or_null("Chibi") as Sprite2D
+		if chibi != null:
+			chibi.texture = load(profile.texture)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -180,10 +198,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if KeyBindings.matches(key, "restart"):
 		get_tree().reload_current_scene()
-		return
-	if KeyBindings.matches(key, "toggle_speed"):
-		KeyBindings.toggle_fast_mode()
-		_update_status()
 		return
 	if caught:
 		return
@@ -234,6 +248,7 @@ func _try_move(direction: Vector2i, dash_requested := false) -> void:
 	if board.is_walkable(next_cell) and not _has_goblin(next_cell):
 		var previous_cell := player.cell
 		player.move_to(next_cell)
+		GridFX.dust(board, GridBoard.center_of(previous_cell), 0.6)
 		_leave_mire(previous_cell, next_cell)
 		_collect_item_on_entry(next_cell)
 		_enter_mire(next_cell)
@@ -260,7 +275,12 @@ func _try_dash(direction: Vector2i) -> bool:
 		return false
 	var destination := first if first in board.mire else second
 	var previous_cell := player.cell
+	var dash_sprite := player.get_node_or_null("PlayerVisual/AnimatedSprite") as CanvasItem
 	player.move_to(destination)
+	GridFX.dust(board, GridBoard.center_of(previous_cell), 1.6)
+	if dash_sprite:
+		GridFX.afterimage(board, dash_sprite, GridBoard.center_of(previous_cell) + dash_sprite.position)
+		GridFX.afterimage(board, dash_sprite, GridBoard.center_of(first) + dash_sprite.position)
 	_leave_mire(previous_cell, destination)
 	_collect_item_on_entry(first)
 	if destination == second:
@@ -307,6 +327,33 @@ func _create_catch_overlay() -> void:
 	vignette.material = material
 	catch_overlay.add_child(vignette)
 	vignette.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shade := ColorRect.new()
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shade.color = Color(0.05, 0.0, 0.02, 0.55)
+	catch_overlay.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	catch_overlay.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 18)
+	center.add_child(rows)
+	var title := Label.new()
+	title.name = "DeathTitle"
+	title.text = "ТЕБЯ ПОЙМАЛИ"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 72)
+	title.add_theme_color_override("font_color", Color("e04a4a"))
+	title.add_theme_color_override("font_outline_color", Color("1a0508"))
+	title.add_theme_constant_override("outline_size", 12)
+	rows.add_child(title)
+	var hint := Label.new()
+	hint.text = "Гоблин утащил тебя обратно.  %s — попробовать снова" % OS.get_keycode_string(KeyBindings.key_for("restart"))
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.add_theme_font_size_override("font_size", 24)
+	hint.add_theme_color_override("font_color", Color("f4dfbd"))
+	rows.add_child(hint)
 	catch_overlay.visible = false
 
 
@@ -323,6 +370,8 @@ func _try_interact() -> void:
 	elif switches.has(target):
 		switches[target].interact()
 		_advance_turn(false)
+	elif target in board.levers:
+		_pull_lever(target)
 	elif target in board.buttons:
 		_toggle_doors(target)
 	elif target in board.items or player.cell in board.items:
@@ -332,6 +381,14 @@ func _try_interact() -> void:
 		_use_vent(target if target in board.vents else player.cell)
 	elif target in board.npc_cells:
 		_talk_to_npc_at(target)
+
+
+func _pull_lever(cell: Vector2i) -> void:
+	if board.pull_lever(cell):
+		GridFX.ring(board, GridBoard.center_of(cell), Color(1.0, 0.8, 0.4))
+		GridFX.shake(camera, 2.0, 0.2)
+		_show_logic_message("Щёлк. Где-то в глубине цирка сдвинулся механизм.")
+	_advance_turn(false)
 
 
 func _talk_to_npc() -> void:
@@ -371,9 +428,11 @@ func _collect_item(cell: Vector2i) -> bool:
 func _store_item(cell: Vector2i, item: String) -> void:
 	board.items.erase(cell)
 	inventory.append(item)
+	GridFX.sparkle(board, GridBoard.center_of(cell), "+ " + item)
 	board.queue_redraw()
 	_update_inventory()
 	_run_events("item_picked", cell)
+	_run_logic("item_picked", cell)
 
 
 func _run_events(trigger: String, source: Vector2i) -> void:
@@ -389,9 +448,152 @@ func _run_events(trigger: String, source: Vector2i) -> void:
 						_latched_doors.append(cell)
 				board.set_door_state(chain, true)
 				_run_events("door_opened", target)
+				_run_logic("door_opened", target)
 		elif target not in board.items and board.is_walkable(target):
 			board.items.append(target)
 		board.queue_redraw()
+
+
+func _run_logic(trigger: String, source: Vector2i) -> void:
+	if _logic_running or board.logic_scripts.is_empty():
+		return
+	_logic_running = true
+	for script in board.logic_scripts:
+		if str(script.get("trigger", "")) != trigger:
+			continue
+		var expected: Vector2i = script.get("source", Vector2i(-1, -1))
+		if expected != Vector2i(-1, -1) and expected != source:
+			continue
+		_run_logic_blocks(script.get("blocks", []))
+	_logic_running = false
+
+
+func _run_logic_blocks(blocks: Array) -> void:
+	var index := 0
+	var guard := 0
+	while index < blocks.size() and guard < 400:
+		guard += 1
+		var block: Dictionary = blocks[index]
+		match str(block.get("type", "")):
+			"action":
+				_run_logic_action(block.get("action", {}))
+				index += 1
+			"if":
+				if _logic_condition_met(block.get("condition", {})):
+					index += 1
+				else:
+					index = _logic_find(blocks, index, ["else", "end"]) + 1
+			"else":
+				index = _logic_find(blocks, index, ["end"]) + 1
+			"while":
+				if _logic_condition_met(block.get("condition", {})):
+					index += 1
+				else:
+					index = _logic_find(blocks, index, ["end"]) + 1
+			"end":
+				var opener := _logic_opener(blocks, index)
+				if opener >= 0 and str(blocks[opener].get("type", "")) == "while":
+					index = opener
+				else:
+					index += 1
+			_:
+				index += 1
+
+
+## Finds the end/else that belongs to the block at `start`, skipping nested blocks.
+func _logic_find(blocks: Array, start: int, wanted: Array) -> int:
+	var depth := 0
+	for index in range(start + 1, blocks.size()):
+		var block_type := str(blocks[index].get("type", ""))
+		if block_type in ["if", "while"]:
+			depth += 1
+		elif block_type == "end":
+			if depth == 0:
+				return index
+			depth -= 1
+		elif block_type == "else" and depth == 0 and "else" in wanted:
+			return index
+	return blocks.size()
+
+
+func _logic_opener(blocks: Array, end_index: int) -> int:
+	var depth := 0
+	for index in range(end_index - 1, -1, -1):
+		var block_type := str(blocks[index].get("type", ""))
+		if block_type == "end":
+			depth += 1
+		elif block_type in ["if", "while"]:
+			if depth == 0:
+				return index
+			depth -= 1
+	return -1
+
+
+func _logic_condition_met(condition: Dictionary) -> bool:
+	match str(condition.get("kind", "flag")):
+		"flag":
+			return bool(logic_flags.get(str(condition.get("name", "")), false)) == bool(condition.get("value", true))
+		"item":
+			return str(condition.get("name", "")) in inventory
+		"counter":
+			var value := int(logic_counters.get(str(condition.get("name", "")), 0))
+			var target := int(condition.get("value", 0))
+			match str(condition.get("op", ">=")):
+				">":
+					return value > target
+				"==":
+					return value == target
+				"<=":
+					return value <= target
+				"<":
+					return value < target
+				_:
+					return value >= target
+		"door":
+			var cell: Vector2i = condition.get("cell", Vector2i(-1, -1))
+			for door in board.door_chain(cell):
+				if door in board.open_doors:
+					return true
+	return false
+
+
+func _run_logic_action(action: Dictionary) -> void:
+	match str(action.get("kind", "flag")):
+		"flag":
+			logic_flags[str(action.get("name", ""))] = bool(action.get("value", true))
+		"item":
+			var item := str(action.get("name", ""))
+			if not item.is_empty() and item not in inventory:
+				inventory.append(item)
+				_update_inventory()
+		"doors":
+			var cell: Vector2i = action.get("cell", Vector2i(-1, -1))
+			var chain := board.door_chain(cell)
+			if not chain.is_empty():
+				for door in chain:
+					if door not in _latched_doors:
+						_latched_doors.append(door)
+				board.set_door_state(chain, true)
+				board.queue_redraw()
+		"message":
+			_show_logic_message(str(action.get("text", "")))
+		"counter":
+			var counter := str(action.get("name", ""))
+			logic_counters[counter] = int(logic_counters.get(counter, 0)) + int(action.get("delta", 1))
+
+
+func _show_logic_message(text: String) -> void:
+	if text.is_empty() or logic_message == null:
+		return
+	logic_message.text = text
+	logic_message.modulate.a = 1.0
+	logic_message.show()
+	if _logic_message_tween != null and _logic_message_tween.is_valid():
+		_logic_message_tween.kill()
+	_logic_message_tween = create_tween()
+	_logic_message_tween.tween_interval(2.6)
+	_logic_message_tween.tween_property(logic_message, "modulate:a", 0.0, 0.4)
+	_logic_message_tween.tween_callback(logic_message.hide)
 
 
 func _use_vent(source: Vector2i) -> void:
@@ -406,6 +608,8 @@ func _use_vent(source: Vector2i) -> void:
 		return
 	var facing := player.facing
 	var previous_cell := player.cell
+	GridFX.swirl(board, GridBoard.center_of(previous_cell))
+	GridFX.swirl(board, GridBoard.center_of(destination))
 	player.move_to(destination)
 	_leave_mire(previous_cell, destination)
 	player.face(facing)
@@ -424,6 +628,7 @@ func _portal_switch_states() -> Dictionary:
 
 func _toggle_doors(button: Vector2i) -> void:
 	board.animate_button(button)
+	GridFX.ring(board, GridBoard.center_of(button), Color(0.6, 0.9, 1.0), 16.0)
 	var chains: Array[Array] = []
 	var seen: Array[Vector2i] = []
 	for link in board.button_links:
@@ -452,10 +657,13 @@ func _toggle_doors(button: Vector2i) -> void:
 			elif not opening:
 				_latched_doors.erase(cell)
 		board.set_door_state(cells, opening)
+		for door_cell in cells:
+			GridFX.dust(board, GridBoard.center_of(door_cell), 1.2)
 		opened_any = opened_any or opening
 	_refresh_pressure_doors()
 	if opened_any:
 		_run_events("door_opened", button)
+		_run_logic("door_opened", button)
 	_advance_turn(false)
 
 
@@ -566,14 +774,27 @@ func _advance_turn(player_moved := true) -> void:
 			_collect_item_on_entry(player.cell)
 			if player.cell in board.mire:
 				mire_until_turn = turns
+	board.set_occupied_cells(occupied)
 	for goblin in goblins:
-		occupied.erase(goblin.cell)
-		board.set_occupied_cells(occupied)
+		board.release_occupied_cell(goblin.cell)
 		var previous_cell := goblin.cell
+		# Герой замер рядом с гоблином, который уже стоял вплотную: гоблин
+		# шагает на его клетку и ловит сразу, не дожидаясь отсчёта поимки.
+		if (
+			not player_hidden
+			and player.cell == _last_player_cell
+			and proximity_turns.has(goblin)
+			and goblin.is_alerted()
+		):
+			goblin.face((player.cell - goblin.cell).sign())
+			goblin.move_to(player.cell)
+			caught = true
+			board.occupy_cell(goblin.cell)
+			continue
 		goblin.take_turn(player.cell, board, player_moved, player_facing, player_hidden)
 		if not player_hidden and goblin.cell == player.cell:
 			goblin.move_to(previous_cell)
-		occupied.append(goblin.cell)
+		board.occupy_cell(goblin.cell)
 	board.set_occupied_cells([])
 	_refresh_pressure_doors()
 	for goblin in goblins:
@@ -584,7 +805,13 @@ func _advance_turn(player_moved := true) -> void:
 				caught = true
 		else:
 			proximity_turns.erase(goblin)
-	camera.follow(player.position)
+	_last_player_cell = player.cell
+	_run_logic("turn", player.cell)
+	camera.follow(GridBoard.center_of(player.cell))
+	if caught and not _caught_fx_played:
+		_caught_fx_played = true
+		GridFX.shake(camera, 7.0, 0.45)
+		GridFX.ring(board, GridBoard.center_of(player.cell), Color(1.0, 0.3, 0.3), 30.0)
 	_update_status()
 
 
