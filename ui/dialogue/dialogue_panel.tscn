@@ -55,6 +55,10 @@ mouse_filter = 2
 unique_name_in_owner = true
 modulate = Color(0.92, 0.89, 0.86, 1)
 
+[node name="ShadowPortrait" type="Sprite2D" parent="PortraitFrame/PortraitClip"]
+unique_name_in_owner = true
+z_index = 1
+
 [node name="Box" type="PanelContainer" parent="."]
 layout_mode = 1
 anchor_left = 0.055

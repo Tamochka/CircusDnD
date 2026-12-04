@@ -9,6 +9,8 @@ var _lines: Array[Dictionary] = []
 var _line_index := 0
 var _portrait_crop: Rect2
 var _default_portrait: Texture2D
+var _shadow_portrait_texture: Texture2D
+var _entrance_reveal_pending := false
 var _transition_tween: Tween
 var _is_transitioning := false
 
@@ -23,6 +25,7 @@ const PORTRAIT_ENTRY_RATIO := 0.32
 @onready var _portrait_frame: Control = %PortraitFrame
 @onready var _portrait_clip: Control = %PortraitClip
 @onready var _portrait: Sprite2D = %Portrait
+@onready var _shadow_portrait: Sprite2D = %ShadowPortrait
 @onready var _speaker: Label = %Speaker
 @onready var _line: Label = %Line
 @onready var _next: Button = %Next
@@ -37,7 +40,8 @@ func open_dialogue(
 	lines: Array[Dictionary],
 	portrait_texture: Texture2D = null,
 	portrait_rotation_degrees := 0.0,
-	portrait_crop := Rect2(0.0, 0.0, 1.0, 0.55)
+	portrait_crop := Rect2(0.0, 0.0, 1.0, 0.55),
+	shadow_portrait_texture: Texture2D = null
 ) -> void:
 	if lines.is_empty():
 		return
@@ -45,7 +49,13 @@ func open_dialogue(
 	_line_index = 0
 	_portrait_crop = portrait_crop
 	_default_portrait = portrait_texture
+	_shadow_portrait_texture = shadow_portrait_texture
+	_entrance_reveal_pending = _shadow_portrait_texture != null
 	_portrait.rotation_degrees = portrait_rotation_degrees
+	_shadow_portrait.rotation_degrees = portrait_rotation_degrees
+	_shadow_portrait.texture = _shadow_portrait_texture
+	_shadow_portrait.visible = _entrance_reveal_pending
+	_shadow_portrait.modulate = Color(0.12, 0.11, 0.14, 1.0)
 	_show_line()
 	show()
 	_fit_portrait()
@@ -125,7 +135,31 @@ func _play_open_animation() -> void:
 	_transition_tween.parallel().tween_property(_portrait_frame, "position", portrait_rest, SETTLE_DURATION)
 	await _transition_tween.finished
 	_transition_tween = null
+	if _entrance_reveal_pending:
+		await _play_shadow_reveal()
 	_is_transitioning = false
+
+
+func _play_shadow_reveal() -> void:
+	_portrait.modulate.a = 0.0
+	_shadow_portrait.visible = true
+	_shadow_portrait.modulate.a = 1.0
+	var shadow_rest := _shadow_portrait.position
+	var shadow_scale := _shadow_portrait.scale
+	_shadow_portrait.position = shadow_rest + Vector2(34.0, 10.0)
+	_shadow_portrait.scale = shadow_scale * 0.82
+	_transition_tween = create_tween().set_parallel(true)
+	_transition_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_transition_tween.tween_property(_shadow_portrait, "position", shadow_rest - Vector2(22.0, 2.0), 0.62)
+	_transition_tween.tween_property(_shadow_portrait, "scale", shadow_scale * 1.04, 0.62)
+	_transition_tween.tween_property(_shadow_portrait, "modulate:a", 0.0, 0.62)
+	_transition_tween.tween_property(_portrait, "modulate:a", 1.0, 0.48).set_delay(0.12)
+	await _transition_tween.finished
+	_shadow_portrait.visible = false
+	_shadow_portrait.modulate.a = 1.0
+	_portrait.modulate.a = 1.0
+	_entrance_reveal_pending = false
+	_transition_tween = null
 
 
 func _show_line() -> void:
@@ -135,6 +169,8 @@ func _show_line() -> void:
 	var line_portrait := data.get("portrait", _default_portrait) as Texture2D
 	_portrait.texture = line_portrait
 	_portrait_frame.visible = line_portrait != null
+	_portrait.modulate.a = 0.0 if _entrance_reveal_pending else 1.0
+	_shadow_portrait.visible = _entrance_reveal_pending
 	var caption := "Закрыть" if _line_index == _lines.size() - 1 else "Дальше"
 	_next.text = "%s  [%s]" % [caption, OS.get_keycode_string(KeyBindings.key_for("interact"))]
 	_fit_portrait()
@@ -143,8 +179,14 @@ func _show_line() -> void:
 func _fit_portrait() -> void:
 	if _portrait.texture == null:
 		return
-	var source_size := _portrait.texture.get_size()
-	var angle := _portrait.rotation
+	_fit_sprite(_portrait)
+	if _shadow_portrait.texture != null:
+		_fit_sprite(_shadow_portrait)
+
+
+func _fit_sprite(sprite: Sprite2D) -> void:
+	var source_size := sprite.texture.get_size()
+	var angle := sprite.rotation
 	var cosine := absf(cos(angle))
 	var sine := absf(sin(angle))
 	var rotated_size := Vector2(
@@ -155,7 +197,8 @@ func _fit_portrait() -> void:
 	var fit := _portrait_frame.size / crop_size
 	var portrait_scale := minf(fit.x, fit.y)
 	var visible_size := crop_size * portrait_scale
-	_portrait_clip.size = visible_size
-	_portrait_clip.position = (_portrait_frame.size - visible_size) * 0.5
-	_portrait.position = (rotated_size * (Vector2(0.5, 0.5) - _portrait_crop.position)) * portrait_scale
-	_portrait.scale = Vector2.ONE * portrait_scale
+	if sprite == _portrait:
+		_portrait_clip.size = visible_size
+		_portrait_clip.position = (_portrait_frame.size - visible_size) * 0.5
+	sprite.position = (rotated_size * (Vector2(0.5, 0.5) - _portrait_crop.position)) * portrait_scale
+	sprite.scale = Vector2.ONE * portrait_scale

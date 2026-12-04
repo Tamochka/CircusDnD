@@ -3,6 +3,10 @@
 [ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
 [ext_resource type="Texture2D" uid="uid://bhwfos6swxpf5" path="res://assets/characters/beppi/chibi.png" id="chibi"]
 [ext_resource type="Texture2D" uid="uid://cwwty4uc34b6n" path="res://assets/items/circus_key.png" id="item"]
+[ext_resource type="Texture2D" path="res://assets/characters/beppi/portrait_neutral.png" id="portrait_neutral"]
+[ext_resource type="Texture2D" path="res://assets/characters/beppi/portrait_watchful.png" id="portrait_watchful"]
+[ext_resource type="Texture2D" path="res://assets/characters/beppi/portrait_coin.png" id="portrait_coin"]
+[ext_resource type="Texture2D" path="res://assets/characters/beppi/portrait_shadow.png" id="portrait_shadow"]
 [ext_resource type="Script" uid="uid://165go6atdwuk" path="res://gameplay/chamber_level.gd" id="level"]
 
 [node name="Beppi" unique_id=1281436942 instance=ExtResource("base")]
@@ -55,7 +59,11 @@ goblin_routes = Array[Dictionary]([{
 [node name="CardArtist" parent="." index="2" unique_id=805727202]
 speaker_id = "beppi"
 display_name = "Бэппи"
-portrait = null
+portrait = ExtResource("portrait_neutral")
+shadow_portrait = ExtResource("portrait_shadow")
+portrait_crop = Rect2(0, 0, 1, 1)
+portrait_emotions = Array[Texture2D]([ExtResource("portrait_watchful"), ExtResource("portrait_coin")])
+emotion_by_line = PackedInt32Array(-1, 0, 1)
 lines = PackedStringArray("Тише. Не подходи с той стороны. У меня и так один глаз — не хватает, чтобы ты появлялся внезапно.", "На сцене остался мой заводной ключ. Жестяной, с зубцами. Без него клоун не выйдет на поклон, а без поклона Бэппи никто не вспомнит.", "Нажми кнопку в моей комнате: откроются две решётки. За ними найдёшь ещё одну кнопку — она меняет проходы местами. Запомни дорогу обратно.")
 
 [node name="Chibi" parent="CardArtist" index="0" unique_id=1796891857]
