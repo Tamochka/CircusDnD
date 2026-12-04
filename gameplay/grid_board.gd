@@ -3,6 +3,7 @@ extends Node2D
 
 const TILE_SIZE := 32
 const WORLD_ATLAS := preload("res://assets/world/common_atlas.png")
+const FLOOR_TILE := preload("res://assets/world/floor_checker_2x2.png")
 const ATLAS_CELL := 256
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 const VENT_COLOR := Color("#66c6d6")
@@ -370,20 +371,8 @@ func _draw() -> void:
 		for x in range(bounds.size.x):
 			var tile := Rect2(Vector2(x, y) * TILE_SIZE, Vector2.ONE * TILE_SIZE)
 			var cell := Vector2i(x, y)
-			# Each floor pattern covers eight cells; use a consistent variant
-			# throughout a level to avoid patchwork edges.
-			var floor_variant := 1 if get_parent().name in ["Beppi", "TestMechanics"] else 0
-			var mirror_x := int(x / 8) % 2 == 1
-			var mirror_y := int(y / 8) % 2 == 1
-			var source_x := 7 - x % 8 if mirror_x else x % 8
-			var source_y := 7 - y % 8 if mirror_y else y % 8
-			var floor_rect := Rect2(floor_variant * ATLAS_CELL + source_x * TILE_SIZE, source_y * TILE_SIZE, TILE_SIZE, TILE_SIZE)
-			# Mirrored repetitions meet on the same edge instead of revealing
-			# the mismatched edges of the generated floor artwork.
-			var floor_origin := tile.position + Vector2(TILE_SIZE if mirror_x else 0, TILE_SIZE if mirror_y else 0)
-			draw_set_transform(floor_origin, 0.0, Vector2(-1 if mirror_x else 1, -1 if mirror_y else 1))
-			draw_texture_rect_region(WORLD_ATLAS, Rect2(Vector2.ZERO, tile.size), floor_rect, Color(0.72, 0.72, 0.72))
-			draw_set_transform(Vector2.ZERO)
+			# Fit the supplied 2x2 pattern inside every walkable cell.
+			draw_texture_rect(FLOOR_TILE, tile, false)
 			if _rows[y][x] == "#":
 				# The atlas contains a left cap, a middle and a right cap.
 				var left_wall := x > 0 and _rows[y][x - 1] == "#"
