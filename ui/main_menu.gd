@@ -1,6 +1,7 @@
 extends Control
 
 const KeyBindings = preload("res://gameplay/input_bindings.gd")
+const USER_MAPS_DIRECTORY := "user://maps"
 
 var content: VBoxContainer
 var rebinding_action := ""
@@ -8,6 +9,8 @@ var action_buttons: Dictionary = {}
 var _bg_tween: Tween
 var _inside_circus := false
 var _transitioning := false
+var _maps_note: Button
+var _maps_pin: Label
 
 # Зум фона в сторону афиши, чтобы подменю помещалось на ней.
 const POSTER_PIVOT := Vector2(1085, 365)
@@ -81,6 +84,12 @@ func _clear_content() -> void:
 		content.hide()
 		content.queue_free()
 	content = null
+	if _maps_note != null:
+		_maps_note.queue_free()
+		_maps_note = null
+	if _maps_pin != null:
+		_maps_pin.queue_free()
+		_maps_pin = null
 
 
 func _poster_content_rect() -> Rect2:
@@ -227,19 +236,154 @@ func _show_levels() -> void:
 		return
 	var shell := _make_shell("РАСПИСАНИЕ ВЫСТУПЛЕНИЙ")
 	var first: Button
-	for index in range(LEVEL_NAMES.size()):
-		var level := _button(LEVEL_NAMES[index], _open_level.bind(index))
+	var last: Button
+	var level_scroll := ScrollContainer.new()
+	level_scroll.custom_minimum_size = Vector2(0, 164)
+	level_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	level_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	shell.add_child(level_scroll)
+	var level_list := VBoxContainer.new()
+	level_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	level_list.add_theme_constant_override("separation", 2)
+	level_scroll.add_child(level_list)
+	var level_entries := _level_entries()
+	for entry in level_entries:
+		var level := _button(entry.name, _open_level_path.bind(entry.path))
 		level.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		shell.add_child(level)
+		level_list.add_child(level)
+		last = level
 		if first == null:
 			first = level
-	shell.add_child(_button("Назад", _show_main))
+	# Keep the poster focused on performances; custom maps live on a small pinned note beside it.
+	var pinned_maps := _make_pinned_maps_note()
+	$Front.add_child(pinned_maps)
+	$Front.move_child(_maps_pin, $Front.get_child_count() - 1)
+	var back := _button("Назад", _show_main)
+	shell.add_child(back)
+	if last != null:
+		last.focus_next = last.get_path_to(pinned_maps)
+		last.focus_neighbor_bottom = last.get_path_to(pinned_maps)
+	pinned_maps.focus_next = pinned_maps.get_path_to(back)
+	pinned_maps.focus_neighbor_bottom = pinned_maps.get_path_to(back)
 	if first != null:
 		first.grab_focus()
 
 
+func _make_pinned_maps_note() -> Button:
+	var note := Button.new()
+	note.text = "Свои\nкарты"
+	note.position = Vector2(906, 292)
+	note.size = Vector2(118, 72)
+	note.rotation = deg_to_rad(2.0)
+	note.custom_minimum_size = note.size
+	note.add_theme_font_size_override("font_size", 19)
+	note.add_theme_color_override("font_color", Color("503a2b"))
+	note.add_theme_color_override("font_hover_color", Color("6a2028"))
+	note.add_theme_color_override("font_pressed_color", Color("6a2028"))
+	var paper := StyleBoxFlat.new()
+	paper.bg_color = Color("e6d2a8")
+	paper.border_color = Color("8e6b47")
+	paper.set_border_width_all(1)
+	paper.shadow_color = Color(0.04, 0.02, 0.02, 0.42)
+	paper.shadow_size = 5
+	note.add_theme_stylebox_override("normal", paper)
+	var hover := paper.duplicate() as StyleBoxFlat
+	hover.bg_color = Color("f0dfb9")
+	note.add_theme_stylebox_override("hover", hover)
+	note.add_theme_stylebox_override("focus", hover)
+	note.add_theme_stylebox_override("pressed", paper)
+	note.pressed.connect(_show_user_maps)
+	_maps_note = note
+	var pin := Label.new()
+	pin.text = "●"
+	pin.position = Vector2(955, 281)
+	pin.add_theme_font_size_override("font_size", 15)
+	pin.add_theme_color_override("font_color", Color("8d3033"))
+	pin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_maps_pin = pin
+	$Front.add_child(pin)
+	return note
+
+
 func _open_level(index: int) -> void:
 	get_tree().change_scene_to_file(LEVEL_SCENES[index])
+
+
+func _level_entries() -> Array[Dictionary]:
+	var entries: Array[Dictionary] = []
+	for index in range(LEVEL_SCENES.size()):
+		entries.append({"name": LEVEL_NAMES[index], "path": LEVEL_SCENES[index]})
+	var directory := DirAccess.open("res://scenes/levels")
+	if directory == null:
+		return entries
+	for filename in directory.get_files():
+		if not filename.ends_with(".tscn"):
+			continue
+		var path := "res://scenes/levels".path_join(filename)
+		if path in LEVEL_SCENES:
+			continue
+		entries.append({"name": filename.get_basename().replace("_", " ").capitalize(), "path": path})
+	return entries
+
+
+func _open_level_path(path: String) -> void:
+	get_tree().change_scene_to_file(path)
+
+
+func _show_user_maps() -> void:
+	var shell := _make_shell("СВОИ КАРТЫ")
+	shell.position = Vector2(365, 155)
+	shell.size = Vector2(550, 410)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, 220)
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	shell.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 3)
+	scroll.add_child(list)
+	var maps := _user_map_paths()
+	if maps.is_empty():
+		var empty := Label.new()
+		empty.text = "Пока пусто. Создай первую карту."
+		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty.add_theme_color_override("font_color", INK_MUTED)
+		list.add_child(empty)
+	for path in maps:
+		var map_button := _button(path.get_file().get_basename().replace("_", " "), _open_level_path.bind(path))
+		map_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		list.add_child(map_button)
+	var create := _button("Создать карту", _open_map_editor)
+	create.add_theme_stylebox_override("normal", _maps_paper_style())
+	shell.add_child(create)
+	shell.add_child(_button("Назад", _show_levels))
+	create.grab_focus()
+
+
+func _user_map_paths() -> Array[String]:
+	var paths: Array[String] = []
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(USER_MAPS_DIRECTORY))
+	var directory := DirAccess.open(USER_MAPS_DIRECTORY)
+	if directory == null:
+		return paths
+	for filename in directory.get_files():
+		if filename.ends_with(".tscn"):
+			paths.append(USER_MAPS_DIRECTORY.path_join(filename))
+	paths.sort()
+	return paths
+
+
+func _open_map_editor() -> void:
+	get_tree().change_scene_to_file("res://tools/map_editor.tscn")
+
+
+func _maps_paper_style() -> StyleBoxFlat:
+	var paper := StyleBoxFlat.new()
+	paper.bg_color = Color("e6d2a8")
+	paper.border_color = Color("8e6b47")
+	paper.set_border_width_all(1)
+	return paper
 
 
 func _show_options() -> void:
