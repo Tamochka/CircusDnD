@@ -683,10 +683,8 @@ func _draw() -> void:
 				var tint := Color(0.82, 0.82, 0.82) if is_open else Color.WHITE
 				draw_texture_rect(textures[door_styles[cell]], tile, false, tint)
 			elif cell in buttons:
-				var button_tile := tile
-				if cell == _button_press_cell:
-					button_tile.position.y += _button_press_progress * 2.0
-				draw_texture_rect(MechanismArt.BUTTON, button_tile, false)
+				var button_texture := MechanismArt.BUTTON_PRESSED if cell == _button_press_cell and _button_press_progress > 0.01 else MechanismArt.BUTTON
+				draw_texture_rect(button_texture, tile, false)
 			elif cell in plates:
 				var texture := MechanismArt.PLATE_DOWN if cell in pressed_plates else MechanismArt.PLATE
 				draw_texture_rect(texture, tile, false)

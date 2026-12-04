@@ -1,6 +1,7 @@
 extends RefCounted
 
 const BUTTON := preload("res://assets/world/props/button.png")
+const BUTTON_PRESSED := preload("res://assets/world/props/button_pressed.png")
 const WEB := preload("res://assets/world/props/web.png")
 const WEB_TORN := preload("res://assets/world/props/web_torn.png")
 const LEVER_OFF := preload("res://assets/world/props/lever_off.png")
