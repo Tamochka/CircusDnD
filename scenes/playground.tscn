@@ -62,7 +62,7 @@ lines = PackedStringArray("Тише. За кулисами слышно кажд
 
 [node name="Chibi" type="Sprite2D" parent="CardArtist" unique_id=1796891857]
 position = Vector2(0, -8)
-scale = Vector2(0.16, 0.16)
+scale = Vector2(0.2, 0.2)
 texture = ExtResource("8_chibi")
 
 [node name="Player" type="Node2D" parent="." unique_id=609462765]

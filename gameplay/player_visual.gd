@@ -23,7 +23,7 @@ var _sprite: AnimatedSprite2D
 func _ready() -> void:
 	_sprite = AnimatedSprite2D.new()
 	_sprite.name = "AnimatedSprite"
-	_sprite.scale = Vector2.ONE * 0.125
+	_sprite.scale = Vector2.ONE * 0.16
 	_sprite.position = Vector2(0, -2)
 	var frames := SpriteFrames.new()
 	for animation_name in PLAYER_ANIMATIONS:

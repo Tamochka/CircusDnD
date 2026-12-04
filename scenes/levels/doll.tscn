@@ -57,6 +57,7 @@ speaker_id = "doll"
 display_name = "Кукла"
 portrait = ExtResource("emotion_expressive")
 portrait_emotions = Array[Texture2D]([ExtResource("emotion_expressive"), ExtResource("emotion_irritated"), ExtResource("emotion_kind"), ExtResource("emotion_fear")])
+portrait_rotation_degrees = 0.0
 emotion_by_line = PackedInt32Array(0, 0, 3)
 portrait_crop = Rect2(0, 0, 1, 1)
 lines = PackedStringArray("Огонёк… ну наконец-то. Смотри, что Дракон сделал с моим лицом. А волосы? Волосы я всё ещё могу привести в порядок. Принеси мой гребень.", "Я оставила его в нижнем шкафу в правом крыле. Там темно и пахнет пылью, зато никто не смотрит. Заберись внутрь — на нижней полке.", "И слушай: если услышишь бубенцы, не беги. Залезь в любой шкаф и пережди. Гоблины не заглядывают туда, где скучно.")
