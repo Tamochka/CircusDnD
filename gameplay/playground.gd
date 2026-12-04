@@ -118,6 +118,7 @@ func _ready() -> void:
 			OS.get_keycode_string(KeyBindings.key_for("interact")),
 			OS.get_keycode_string(KeyBindings.key_for("wait")),
 			OS.get_keycode_string(KeyBindings.key_for("restart")),
+			OS.get_keycode_string(KeyBindings.key_for("toggle_speed")),
 		]
 	)
 	_update_status()
@@ -359,7 +360,9 @@ func _use_vent(source: Vector2i) -> void:
 		return
 	if not board.is_walkable(destination):
 		return
+	var facing := player.facing
 	player.move_to(destination)
+	player.face(facing)
 	_advance_turn(true)
 
 

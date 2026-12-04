@@ -1,42 +1,46 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://cpvo0aaocafam"]
 
 [ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
-[ext_resource type="Script" path="res://gameplay/chamber_level.gd" id="level"]
-[ext_resource type="Texture2D" path="res://assets/items/dressing_comb.png" id="item"]
-[ext_resource type="Texture2D" path="res://assets/characters/doll/chibi.png" id="chibi"]
+[ext_resource type="Texture2D" uid="uid://d370i4fgtiil8" path="res://assets/characters/doll/chibi.png" id="chibi"]
+[ext_resource type="Texture2D" uid="uid://c8u12dunc7b8u" path="res://assets/items/dressing_comb.png" id="item"]
+[ext_resource type="Script" uid="uid://165go6atdwuk" path="res://gameplay/chamber_level.gd" id="level"]
 
-[node name="Doll" instance=ExtResource("base")]
+[node name="Doll" unique_id=754162448 instance=ExtResource("base")]
 script = ExtResource("level")
 item_name = "гребень"
-search_hint = "Гребень лежит в дальнем шкафу, у восточной стены. Заберись внутрь."
-reminder = PackedStringArray("Ты ещё здесь? Гребень в дальнем шкафу справа. Дверца тугая, тяни на себя.")
-acceptance = PackedStringArray("Дай сюда. Вот, теперь локон держится. Смотри, Огонёк… Этот поклон я придумала для тебя.", "Слышал щелчок? Я отперла тебе дверь. На мой номер придёшь? Я оставлю место в первом ряду.")
+search_hint = "Гребень лежит в нижнем шкафу в правом крыле, у восточной стены. Дойди по главному проходу и заберись внутрь."
+reminder = PackedStringArray("Ты ещё не нашёл? Нижний шкаф в правом крыле. Дверца тугая, тяни на себя.", "И не смотри на других артистов. Смотри на меня. Я жду. Я умею ждать. Правда, недолго.")
+acceptance = PackedStringArray("Дай сюда… Вот. Теперь локон держится. Смотри, Огонёк: этот поклон я придумала для тебя одного.", "Слышишь щелчок? Я отперла тебе дверь. Приходи на мой номер. Я оставлю тебе место в первом ряду. И не смей опаздывать.")
 item_in_cabinet = true
 
-[node name="Board" parent="." index="0"]
-layout = "########################
-#......#.......#.......#
-#......#.......#...#####
-#..#####.......#...#####
-#.....H...G.....H...####
-#...................HI##
-#..PN................#.#
-#..........H...........#
-#.E....#.#####.#.G.....#
-#......#.......#.......#
-#......#.......#.......#
-########################"
+[node name="Board" parent="." index="0" unique_id=856785371]
+layout = "##############################
+#........#..........#........#
+#...H....#....H.....#...H....#
+#....N......###.##...........#
+#.....#..#..........#..####..#
+#....#####........G.#####....#
+#.....#..#..........#........#
+#..P.........................#
+#........#..........#.###.##.#
+#...H....#..........#...H....#
+#...........##.###...........#
+#.E......#..........#...HI...#
+#........#..........#........#
+##############################"
 item_texture = ExtResource("item")
 button_links = Array[Dictionary]([])
-vent_links_configured = true
 vent_links = Array[Dictionary]([])
-goblin_routes = Array[Dictionary]([{"start": Vector2i(10, 4), "points": [Vector2i(10, 6), Vector2i(14, 6), Vector2i(14, 3), Vector2i(10, 3)]}, {"start": Vector2i(17, 8), "points": [Vector2i(20, 8), Vector2i(20, 7), Vector2i(17, 7)]}])
+goblin_routes = Array[Dictionary]([{
+"points": [Vector2i(11, 5), Vector2i(11, 7), Vector2i(18, 7), Vector2i(18, 5)],
+"start": Vector2i(18, 5)
+}])
 
-[node name="CardArtist" parent="." index="2"]
+[node name="CardArtist" parent="." index="2" unique_id=805727202]
 speaker_id = "doll"
 display_name = "Кукла"
-lines = PackedStringArray("Огонёк, посмотри на меня. Рыжий локон опять лезет на ожог? После той ссоры с Драконом мне больно его закалывать.", "Принеси мой гребень. Я оставила его в дальнем шкафу справа, на нижней полке. Придётся залезть внутрь.", "Услышишь бубенцы — пережди в шкафу. А потом сразу ко мне, ладно? Хочу, чтобы ты видел новый танец.")
 portrait = null
+lines = PackedStringArray("Огонёк… ну наконец-то. Смотри, что Дракон сделал с моим лицом. А волосы? Волосы я всё ещё могу привести в порядок. Принеси мой гребень.", "Я оставила его в нижнем шкафу в правом крыле. Там темно и пахнет пылью, зато никто не смотрит. Заберись внутрь — на нижней полке.", "И слушай: если услышишь бубенцы, не беги. Залезь в любой шкаф и пережди. Гоблины не заглядывают туда, где скучно.")
 
-[node name="Chibi" parent="CardArtist" index="0"]
+[node name="Chibi" parent="CardArtist" index="0" unique_id=1796891857]
 texture = ExtResource("chibi")

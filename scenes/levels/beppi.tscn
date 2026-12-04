@@ -1,42 +1,60 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://dy8yw4r6tu0ge"]
 
 [ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
-[ext_resource type="Script" path="res://gameplay/chamber_level.gd" id="level"]
-[ext_resource type="Texture2D" path="res://assets/items/circus_key.png" id="item"]
-[ext_resource type="Texture2D" path="res://assets/characters/beppi/chibi.png" id="chibi"]
+[ext_resource type="Texture2D" uid="uid://bhwfos6swxpf5" path="res://assets/characters/beppi/chibi.png" id="chibi"]
+[ext_resource type="Texture2D" uid="uid://cwwty4uc34b6n" path="res://assets/items/circus_key.png" id="item"]
+[ext_resource type="Script" uid="uid://165go6atdwuk" path="res://gameplay/chamber_level.gd" id="level"]
 
-[node name="Beppi" instance=ExtResource("base")]
+[node name="Beppi" unique_id=1281436942 instance=ExtResource("base")]
 script = ExtResource("level")
 item_name = "бутафорский ключ"
-search_hint = "Открой решётки у будки Бэппи, затем нажми кнопку между кулисами."
-reminder = PackedStringArray("У длинной решётки есть короткая соседка. Вспомни про неё, когда пойдёшь обратно.")
-acceptance = PackedStringArray("Спасибо. Теперь клоун сможет выйти на поклон. Если повезёт, за нас обоих.", "Я открыл тебе дверь у будки. Прикрой за собой, ладно?")
+search_hint = "Первая кнопка находится в комнате Бэппи, вторая — за решётками, в средней комнате."
+reminder = PackedStringArray("Первая кнопка поднимает две решётки. Другая находится в средней комнате — нажми её ещё раз, когда захочешь вернуться.")
+acceptance = PackedStringArray("Ключ. Спасибо. Теперь клоун сможет выйти и соврать залу ещё один раз.", "Дверь у будки открыта. Иди. И не оборачивайся, когда я начну смеяться. Это будет не над тобой. Наверное.")
+item_in_cabinet = false
 
-[node name="Board" parent="." index="0"]
+[node name="Board" parent="." index="0" unique_id=856785371]
 layout = "######################
 #......#......#......#
-#......#......#......#
-#......#..G...#......#
-#......X......#.######
+#....N.#......#.##...#
+#......#..G##.#...G..#
+#.###..X......#.######
 #....B.#......#......#
-#......#......#......#
-#..PN..#...B..#......#
+#.##...#.###..#......#
+#..P...#...B..#.###..#
 #......X......X...I..#
 #.E....X......X......#
-#......#....H.#......#
+#......#.##.H.#.##.H.#
 #......#......#......#
 ######################"
 item_texture = ExtResource("item")
-button_links = Array[Dictionary]([{"button": Vector2i(5, 5), "door": Vector2i(7, 4)}, {"button": Vector2i(5, 5), "door": Vector2i(7, 8)}, {"button": Vector2i(11, 7), "door": Vector2i(7, 8)}, {"button": Vector2i(11, 7), "door": Vector2i(14, 8)}])
-vent_links_configured = true
+button_links = Array[Dictionary]([{
+"button": Vector2i(5, 5),
+"door": Vector2i(7, 4)
+}, {
+"button": Vector2i(5, 5),
+"door": Vector2i(7, 8)
+}, {
+"button": Vector2i(11, 7),
+"door": Vector2i(7, 8)
+}, {
+"button": Vector2i(11, 7),
+"door": Vector2i(14, 8)
+}])
 vent_links = Array[Dictionary]([])
-goblin_routes = Array[Dictionary]([{"start": Vector2i(10, 3), "points": [Vector2i(10, 5), Vector2i(12, 5), Vector2i(12, 2), Vector2i(10, 2)]}])
+goblin_routes = Array[Dictionary]([{
+"points": [Vector2i(10, 5), Vector2i(12, 5), Vector2i(12, 2), Vector2i(10, 2)],
+"start": Vector2i(10, 3)
+}, {
+"points": [Vector2i(20, 3), Vector2i(20, 6), Vector2i(15, 6)],
+"start": Vector2i(18, 3)
+}])
 
-[node name="CardArtist" parent="." index="2"]
+[node name="CardArtist" parent="." index="2" unique_id=805727202]
 speaker_id = "beppi"
 display_name = "Бэппи"
-lines = PackedStringArray("Можно потише? Раньше я бы сам тебя окликнул. Теперь, когда подходят со стороны повязки, я вздрагиваю.", "За двумя кулисами остался мой жестяной ключ. На сцене я им завожу клоуна. Подай, пока зал пуст.", "Первая кнопка поднимет обе решётки слева. Средняя опустит длинную за спиной и откроет реквизиторскую. Дождись, пока шут пройдёт.")
 portrait = null
+lines = PackedStringArray("Тише. Не подходи с той стороны. У меня и так один глаз — не хватает, чтобы ты появлялся внезапно.", "На сцене остался мой заводной ключ. Жестяной, с зубцами. Без него клоун не выйдет на поклон, а без поклона Бэппи никто не вспомнит.", "Нажми кнопку в моей комнате: откроются две решётки. За ними найдёшь ещё одну кнопку — она меняет проходы местами. Запомни дорогу обратно.")
 
-[node name="Chibi" parent="CardArtist" index="0"]
+[node name="Chibi" parent="CardArtist" index="0" unique_id=1796891857]
 texture = ExtResource("chibi")

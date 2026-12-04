@@ -1,40 +1,59 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://pqys5ctv8nth"]
 
 [ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
-[ext_resource type="Script" path="res://gameplay/chamber_level.gd" id="level"]
-[ext_resource type="Texture2D" path="res://assets/items/ace_of_spades.png" id="item"]
+[ext_resource type="Texture2D" uid="uid://cnb46hef4i1rh" path="res://assets/items/ace_of_spades.png" id="item"]
+[ext_resource type="Script" uid="uid://165go6atdwuk" path="res://gameplay/chamber_level.gd" id="level"]
 
-[node name="Magician" instance=ExtResource("base")]
+[node name="Magician" unique_id=5159057 instance=ExtResource("base")]
 script = ExtResource("level")
 item_name = "пиковый туз"
-search_hint = "Из двух решёток выбери северную. Обойди ширму и ищи ход в правом верхнем углу."
-reminder = PackedStringArray("У туза острый верх. Вот тебе подсказка, если опять окажешься перед двумя решётками.")
-acceptance = PackedStringArray("Положи туза мне на ладонь. Следи за пикой… Видел? Карта в колоде, а за твоей спиной открылась дверь.", "Теперь можешь хлопать. Да, даже если в зале ты один.")
+search_hint = "Найди люк в дальней части нижней комнаты. Он ведёт в верхний зал; оттуда другой люк перенесёт тебя в правую галерею."
+reminder = PackedStringArray("Туз в правой галерее. Сначала попадёшь через люк в верхний зал, потом ищи проход за ширмой.")
+acceptance = PackedStringArray("Пиковый туз. Положи на ладонь. Следи за пикой… Видел? Карта вернулась в колоду, а за твоей спиной открылась дверь.", "Можешь хлопать. Даже если в зале ты один. Я разрешаю.")
+item_in_cabinet = false
 
-[node name="Board" parent="." index="0"]
+[node name="Board" parent="." index="0" unique_id=856785371]
 layout = "########################
-#...........#..........#
+#...........#.....G....#
 #.....#...V.#..........#
 #.....#.....#.......I..#
-#.....#.....#..........#
+#.###.#.....#...#H#....#
 #.....#.G...#..........#
 #..V........#..V.......#
-#...........#..........#
+#.....###...#..........#
 ########################
-#........V..#..........#
-#...........#..........#
-#..PN.......#..........#
-#...........#.....V....#
-#.E......V..#..........#
+#.....#..V..#..###.....#
+#.....#.....#.......G..#
+#..P..#.###.#..........#
+#.....#.....#.....V....#
+#.E...N..V..#.......##.#
 #...........#..........#
 ########################"
 item_texture = ExtResource("item")
 button_links = Array[Dictionary]([])
 vent_links_configured = true
-vent_links = Array[Dictionary]([{"first": Vector2i(9, 13), "second": Vector2i(18, 12)}, {"first": Vector2i(10, 2), "second": Vector2i(15, 6)}, {"first": Vector2i(9, 9), "second": Vector2i(3, 6)}])
-goblin_routes = Array[Dictionary]([{"start": Vector2i(8, 5), "points": [Vector2i(9, 5), Vector2i(9, 3), Vector2i(8, 3)]}])
+vent_links = Array[Dictionary]([{
+"first": Vector2i(9, 13),
+"second": Vector2i(18, 12)
+}, {
+"first": Vector2i(10, 2),
+"second": Vector2i(15, 6)
+}, {
+"first": Vector2i(9, 9),
+"second": Vector2i(3, 6)
+}])
+goblin_routes = Array[Dictionary]([{
+"points": [Vector2i(9, 5), Vector2i(9, 3), Vector2i(8, 3)],
+"start": Vector2i(8, 5)
+}, {
+"points": [Vector2i(21, 1), Vector2i(21, 6), Vector2i(14, 6)],
+"start": Vector2i(18, 1)
+}, {
+"points": [Vector2i(22, 10), Vector2i(22, 12), Vector2i(20, 12), Vector2i(20, 10)],
+"start": Vector2i(20, 10)
+}])
 
-[node name="CardArtist" parent="." index="2"]
+[node name="CardArtist" parent="." index="2" unique_id=805727202]
 speaker_id = "magician"
 display_name = "Фокусница"
-lines = PackedStringArray("Стой на этой метке. Руками к рукавам не тянись. Даже моему ассистенту полагается дождаться приглашения.", "В колоде пустое место. Принеси мне пикового туза, и я покажу тебе последний фокус.", "Два люка ждут у кулисы. Южный ведёт туда, где зритель хлопает самому себе. Северный — за ширму. А за ширмой держись правого верхнего угла.")
+lines = PackedStringArray("Не подходи ближе. Я не подаю руки без приглашения. Даже ассистентам.", "В колоде не хватает пикового туза. Он лежит в моей гримёрке, за ширмой. Двери там нет — но это не значит, что туда нельзя попасть.", "Найди люк в дальней части комнаты. За ним — верхний зал, а дальше другой люк ведёт в правую галерею. Обратную дорогу запомни сам.")
