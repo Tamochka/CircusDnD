@@ -13,6 +13,7 @@ const NPC_TYPES := [
 	{"id": "beppi", "name": "Бэппи"},
 	{"id": "magician", "name": "Фокусница"},
 ]
+const MechanismArt = preload("res://gameplay/mechanism_art.gd")
 const DoorArt = preload("res://gameplay/door_art.gd")
 const TILE := 24
 const SYMBOLS := [".", "#", "H", "G", "P", "S", "N", "D", "X", "B", "V", "I", "E", "M", "T", "1", "2", "3"]
@@ -61,7 +62,7 @@ func _ready() -> void:
 	%Palette.item_selected.connect(_select)
 	%Save.pressed.connect(_save)
 	%Palette.select(selected)
-	for entry in ["Дракон (2×2)", "Дверь · случайная", "Кнопка дверей", "Вентиляция", "Предмет", "Выход", "Тина", "Нажимная плита"]:
+	for entry in ["Дракон (2×2)", "Дверь · случайная", "Кнопка дверей", "Вентиляция", "Предмет", "Выход", "Паутина", "Нажимная плита"]:
 		%Palette.add_item(entry)
 	for door_name in DoorArt.NAMES.values():
 		%Palette.add_item("Дверь · " + door_name)
@@ -204,9 +205,10 @@ func _draw_map() -> void:
 			var symbol := rows[y][x]
 			var index := SYMBOLS.find(symbol)
 			var rect := Rect2(x * TILE, y * TILE, TILE, TILE)
-			if DoorArt.CLOSED.has(symbol):
-				canvas.draw_rect(rect, COLORS[0])
-				canvas.draw_texture_rect(DoorArt.CLOSED[symbol], rect, false)
+			var preview: Texture2D = DoorArt.CLOSED.get(symbol) if DoorArt.CLOSED.has(symbol) else MechanismArt.PREVIEWS.get(symbol)
+			if preview:
+				canvas.draw_texture_rect(GridBoard.FLOOR_TILE, rect, false)
+				canvas.draw_texture_rect(preview, rect, false)
 				continue
 			canvas.draw_rect(rect, COLORS[index] if index >= 0 else Color.MAGENTA)
 			canvas.draw_rect(rect, Color("#444653"), false)

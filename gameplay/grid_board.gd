@@ -8,7 +8,7 @@ const FLOOR_TILE := preload("res://assets/world/floor_checker_2x2.png")
 const ATLAS_CELL := 256
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 const VENT_COLOR := Color("#66c6d6")
-const BUTTON_COLOR := Color("#f5c542")
+const MechanismArt = preload("res://gameplay/mechanism_art.gd")
 
 @export_multiline var layout: String
 @export var item_texture: Texture2D
@@ -36,6 +36,11 @@ var exit_open := false
 var doors: Array[Vector2i] = []
 var buttons: Array[Vector2i] = []
 var plates: Array[Vector2i] = []
+var pressed_plates: Array[Vector2i] = []:
+	set(value):
+		if pressed_plates != value:
+			pressed_plates = value
+			queue_redraw()
 var mire: Array[Vector2i] = []
 var vents: Array[Vector2i] = []
 var items: Array[Vector2i] = []
@@ -403,13 +408,12 @@ func _draw() -> void:
 				var tint := Color(0.82, 0.82, 0.82) if is_open else Color.WHITE
 				draw_texture_rect(textures[door_styles[cell]], tile, false, tint)
 			elif cell in buttons:
-				draw_rect(tile.grow(-8), BUTTON_COLOR)
+				draw_texture_rect(MechanismArt.BUTTON, tile, false)
 			elif cell in plates:
-				draw_rect(tile.grow(-5), Color("#8b7653"))
-				draw_rect(tile.grow(-8), Color("#ddc99c"), false, 2.0)
+				var texture := MechanismArt.PLATE_DOWN if cell in pressed_plates else MechanismArt.PLATE
+				draw_texture_rect(texture, tile, false)
 			elif cell in mire:
-				draw_circle(tile.get_center(), 12, Color("#52684a"))
-				draw_circle(tile.get_center() + Vector2(-4, -3), 4, Color("#788760"))
+				draw_texture_rect(MechanismArt.WEB, tile, false)
 			elif cell in vents:
 				draw_rect(tile.grow(-5), VENT_COLOR, false, 3.0)
 			elif cell in items:

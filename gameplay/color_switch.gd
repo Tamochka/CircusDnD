@@ -3,8 +3,7 @@ extends Node2D
 
 signal toggled(is_on: bool)
 
-const OFF_COLOR := Color("#eb4d57")
-const ON_COLOR := Color("#56d889")
+const MechanismArt = preload("res://gameplay/mechanism_art.gd")
 
 var is_on := false
 
@@ -16,4 +15,5 @@ func interact() -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(-13, -13, 26, 26), ON_COLOR if is_on else OFF_COLOR)
+	var size := Vector2.ONE * GridBoard.TILE_SIZE
+	draw_texture_rect(MechanismArt.LEVER_ON if is_on else MechanismArt.LEVER_OFF, Rect2(-size / 2, size), false)
