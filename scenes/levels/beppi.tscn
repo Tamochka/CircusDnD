@@ -61,6 +61,7 @@ speaker_id = "beppi"
 display_name = "Бэппи"
 portrait = ExtResource("portrait_neutral")
 shadow_portrait = ExtResource("portrait_shadow")
+portrait_rotation_degrees = 0.0
 portrait_crop = Rect2(0, 0, 1, 1)
 portrait_emotions = Array[Texture2D]([ExtResource("portrait_watchful"), ExtResource("portrait_coin")])
 emotion_by_line = PackedInt32Array(-1, 0, 1)
