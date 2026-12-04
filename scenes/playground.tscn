@@ -8,7 +8,7 @@
 [ext_resource type="Script" path="res://gameplay/grid_camera.gd" id="6_camera"]
 [ext_resource type="Script" path="res://gameplay/dialogue_npc.gd" id="7_npc"]
 [ext_resource type="Texture2D" path="res://assets/characters/card_artist/chibi.png" id="8_chibi"]
-[ext_resource type="Texture2D" path="res://assets/characters/card_artist/portrait.jpg" id="9_portrait"]
+[ext_resource type="Texture2D" path="res://assets/characters/card_artist/portrait.png" id="9_portrait"]
 [ext_resource type="PackedScene" path="res://ui/dialogue/dialogue_panel.tscn" id="10_dialogue"]
 [ext_resource type="Script" path="res://gameplay/player_visual.gd" id="11_player_visual"]
 
@@ -56,8 +56,8 @@ script = ExtResource("7_npc")
 speaker_id = "card_artist"
 display_name = "Карточный артист"
 portrait = ExtResource("9_portrait")
-portrait_rotation_degrees = -90.0
-portrait_crop = Rect2(0.23, 0.06, 0.61, 0.405)
+portrait_rotation_degrees = 0.0
+portrait_crop = Rect2(0.16, 0.0, 0.7, 1.0)
 lines = PackedStringArray("Тише. За кулисами слышно каждый шаг.", "Ищешь алиби? Загляни ко мне после представления.")
 
 [node name="Chibi" type="Sprite2D" parent="CardArtist" unique_id=1796891857]
