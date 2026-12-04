@@ -2,6 +2,8 @@ class_name GridBoard
 extends Node2D
 
 const TILE_SIZE := 32
+const WORLD_ATLAS := preload("res://assets/world/common_atlas.png")
+const ATLAS_CELL := 256
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 const VENT_COLOR := Color("#66c6d6")
 const BUTTON_COLOR := Color("#f5c542")
@@ -350,10 +352,33 @@ func _draw() -> void:
 	for y in range(bounds.size.y):
 		for x in range(bounds.size.x):
 			var tile := Rect2(Vector2(x, y) * TILE_SIZE, Vector2.ONE * TILE_SIZE)
-			var tile_color := Color("#292b35") if is_wall(Vector2i(x, y)) else Color("#15161d")
-			draw_rect(tile, tile_color)
-			draw_rect(tile, Color("#383943"), false)
 			var cell := Vector2i(x, y)
+			# Each floor pattern covers eight cells; use a consistent variant
+			# throughout a level to avoid patchwork edges.
+			var floor_variant := 1 if get_parent().name in ["Beppi", "TestMechanics"] else 0
+			var mirror_x := int(x / 8) % 2 == 1
+			var mirror_y := int(y / 8) % 2 == 1
+			var source_x := 7 - x % 8 if mirror_x else x % 8
+			var source_y := 7 - y % 8 if mirror_y else y % 8
+			var floor_rect := Rect2(floor_variant * ATLAS_CELL + source_x * 32, source_y * 32, 32, 32)
+			# Mirrored repetitions meet on the same edge instead of revealing
+			# the mismatched edges of the generated floor artwork.
+			var origin := tile.position + Vector2(TILE_SIZE if mirror_x else 0, TILE_SIZE if mirror_y else 0)
+			draw_set_transform(origin, 0.0, Vector2(-1 if mirror_x else 1, -1 if mirror_y else 1))
+			draw_texture_rect_region(WORLD_ATLAS, Rect2(Vector2.ZERO, tile.size), floor_rect, Color(0.72, 0.72, 0.72))
+			draw_set_transform(Vector2.ZERO)
+			if _rows[y][x] == "#":
+				# The atlas contains a left cap, a middle and a right cap.
+				var left_wall := x > 0 and _rows[y][x - 1] == "#"
+				var right_wall := x + 1 < bounds.size.x and _rows[y][x + 1] == "#"
+				# Use the corresponding third of each wall illustration. This
+				# keeps the cornice and base at a consistent height on the grid.
+				var wall_region := Rect2(ATLAS_CELL + 88, ATLAS_CELL + 28, 80, 192)
+				if not left_wall and right_wall:
+					wall_region = Rect2(8, ATLAS_CELL + 36, 80, 184)
+				elif left_wall and not right_wall:
+					wall_region = Rect2(2 * ATLAS_CELL + 168, ATLAS_CELL + 36, 80, 184)
+				draw_texture_rect_region(WORLD_ATLAS, tile, wall_region)
 			if cell == exit_cell:
 				draw_rect(tile.grow(-3), Color("#f0e4dc") if exit_open else Color("#763148"))
 				draw_rect(tile.grow(-3), Color("#e5c7c7"), false, 2)
