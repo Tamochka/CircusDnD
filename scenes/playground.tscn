@@ -10,6 +10,7 @@
 [ext_resource type="Texture2D" path="res://assets/characters/card_artist/chibi.png" id="8_chibi"]
 [ext_resource type="Texture2D" path="res://assets/characters/card_artist/portrait.jpg" id="9_portrait"]
 [ext_resource type="PackedScene" path="res://ui/dialogue/dialogue_panel.tscn" id="10_dialogue"]
+[ext_resource type="Script" path="res://gameplay/player_visual.gd" id="11_player_visual"]
 
 [node name="Playground" type="Node2D" unique_id=1986274237]
 script = ExtResource("1_game")
@@ -68,6 +69,10 @@ texture = ExtResource("8_chibi")
 z_index = 1
 script = ExtResource("3_actor")
 starting_facing = Vector2i(1, 0)
+body_color = Color(0, 0, 0, 0)
+
+[node name="PlayerVisual" type="Node2D" parent="Player"]
+script = ExtResource("11_player_visual")
 
 [node name="Hideouts" type="Node2D" parent="." unique_id=944466515]
 
