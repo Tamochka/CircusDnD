@@ -125,7 +125,7 @@ func _make_shell(title: String) -> VBoxContainer:
 		content.theme = $Front/Invitation.theme
 		$Front.add_child(content)
 		var heading := Label.new()
-		heading.text = "РАСПИСАНИЕ ВЫСТУПЛЕНИЙ"
+		heading.text = title
 		heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		heading.add_theme_font_size_override("font_size", 26)
 		heading.add_theme_color_override("font_color", INK)
@@ -332,11 +332,15 @@ func _open_level_path(path: String) -> void:
 
 func _show_user_maps() -> void:
 	var shell := _make_shell("СВОИ КАРТЫ")
-	shell.position = Vector2(365, 155)
-	shell.size = Vector2(550, 410)
+	shell.position = Vector2(365, 222)
+	shell.size = Vector2(550, 308)
+	shell.alignment = BoxContainer.ALIGNMENT_BEGIN
+	shell.add_theme_constant_override("separation", 6)
+	var heading := shell.get_child(0) as Label
+	if heading != null:
+		heading.add_theme_font_size_override("font_size", 24)
 	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(0, 220)
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size = Vector2(0, 160)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	shell.add_child(scroll)
 	var list := VBoxContainer.new()
@@ -347,7 +351,10 @@ func _show_user_maps() -> void:
 	if maps.is_empty():
 		var empty := Label.new()
 		empty.text = "Пока пусто. Создай первую карту."
+		empty.custom_minimum_size.y = 150
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		empty.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty.add_theme_color_override("font_color", INK_MUTED)
 		list.add_child(empty)
 	for path in maps:
@@ -356,8 +363,15 @@ func _show_user_maps() -> void:
 		list.add_child(map_button)
 	var create := _button("Создать карту", _open_map_editor)
 	create.add_theme_stylebox_override("normal", _maps_paper_style())
-	shell.add_child(create)
-	shell.add_child(_button("Назад", _show_levels))
+	var back := _button("Назад", _show_levels)
+	var actions := HBoxContainer.new()
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	actions.add_theme_constant_override("separation", 8)
+	shell.add_child(actions)
+	for button in [create, back]:
+		button.custom_minimum_size = Vector2(230, 38)
+		button.add_theme_font_size_override("font_size", 17)
+		actions.add_child(button)
 	create.grab_focus()
 
 
