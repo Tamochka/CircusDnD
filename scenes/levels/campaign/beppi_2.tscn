@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
+[ext_resource type="Script" path="res://gameplay/chamber_level.gd" id="level"]
+
+[node name="Beppi2" instance=ExtResource("base")]
+script = ExtResource("level")
+guide_lines = PackedStringArray("…Опять ты.", "Дверь любит тяжесть.", "Дальше я не хожу.")
+guide_emotions = PackedInt32Array(0, 0, 0)
+objective_text = "Плита держит дверь, пока ты на ней. Дверь в двух клетках — только рывком с плиты. Береги рывок: он перезаряжается 5 шагов."
+
+[node name="Board" parent="." index="0"]
+layout = "####################
+#P.....T.1...T.2..E#
+#N###############.##
+####################"
+button_links = Array[Dictionary]([])
+plate_links = Array[Dictionary]([{
+"plate": Vector2i(7, 1),
+"door": Vector2i(9, 1)
+}, {
+"plate": Vector2i(13, 1),
+"door": Vector2i(15, 1)
+}])
+vent_links = Array[Dictionary]([])
+vent_links_configured = true
+npc_type = "beppi"

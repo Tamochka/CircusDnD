@@ -1,8 +1,8 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://ui/main_menu.gd" id="1_menu"]
 
-[ext_resource type="Texture2D" path="res://assets/menu/underground_circus.png" id="2_art"]
+[ext_resource type="Texture2D" path="res://assets/menu/circus_splash.png" id="2_art"]
 
 [sub_resource type="SystemFont" id="Print"]
 font_names = PackedStringArray("Georgia", "Liberation Serif", "Noto Serif", "serif")
@@ -10,18 +10,18 @@ font_weight = 700
 
 [sub_resource type="StyleBoxFlat" id="Paper"]
 draw_center = false
-border_color = Color(0.38, 0.17, 0.19, 0.75)
+border_color = Color(0.20, 0.18, 0.19, 0.55)
 border_width_bottom = 1
 
 [sub_resource type="StyleBoxFlat" id="RedInk"]
-bg_color = Color(0.31, 0.10, 0.15, 1)
+bg_color = Color(0.40, 0.22, 0.23, 1)
 
 [sub_resource type="StyleBoxFlat" id="DarkInk"]
-bg_color = Color(0.20, 0.075, 0.11, 1)
+bg_color = Color(0.29, 0.15, 0.17, 1)
 
 [sub_resource type="StyleBoxFlat" id="Focus"]
 draw_center = false
-border_color = Color(0.47, 0.20, 0.23, 1)
+border_color = Color(0.28, 0.15, 0.16, 1)
 border_width_left = 2
 border_width_top = 2
 border_width_right = 2
@@ -31,17 +31,25 @@ expand_margin_top = 3.0
 expand_margin_right = 3.0
 expand_margin_bottom = 3.0
 
+[sub_resource type="StyleBoxFlat" id="EntryFocus"]
+draw_center = false
+border_color = Color(0.88, 0.79, 0.75, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+
 [sub_resource type="StyleBoxLine" id="Rule"]
-color = Color(0.42, 0.17, 0.20, 1)
+color = Color(0.40, 0.22, 0.23, 1)
 thickness = 2
 
 [sub_resource type="Theme" id="Invitation"]
 default_font = SubResource("Print")
 Button/font_sizes/font_size = 26
-Button/colors/font_color = Color(0.23, 0.11, 0.13, 1)
-Button/colors/font_focus_color = Color(0.23, 0.11, 0.13, 1)
-Button/colors/font_hover_color = Color(1, 0.90, 0.74, 1)
-Button/colors/font_pressed_color = Color(1, 0.90, 0.74, 1)
+Button/colors/font_color = Color(0.10, 0.10, 0.11, 1)
+Button/colors/font_focus_color = Color(0.10, 0.10, 0.11, 1)
+Button/colors/font_hover_color = Color(0.96, 0.95, 0.94, 1)
+Button/colors/font_pressed_color = Color(0.96, 0.95, 0.94, 1)
 Button/styles/normal = SubResource("Paper")
 Button/styles/focus = SubResource("Focus")
 Button/styles/hover = SubResource("RedInk")
@@ -65,7 +73,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0.035, 0.034, 0.055, 1)
+color = Color(0.25, 0.25, 0.26, 1)
 
 [node name="Accent" type="ColorRect" parent="."]
 layout_mode = 1
@@ -77,7 +85,7 @@ offset_top = -8.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
-color = Color(0.46, 0.12, 0.22, 1)
+color = Color(0.40, 0.22, 0.23, 1)
 
 
 [node name="Front" type="Control" parent="."]
@@ -96,18 +104,18 @@ expand_mode = 1
 
 [node name="Invitation" type="VBoxContainer" parent="Front"]
 layout_mode = 0
-offset_left = 920.0
-offset_top = 218.0
-offset_right = 1170.0
-offset_bottom = 564.0
+offset_left = 900.0
+offset_top = 397.0
+offset_right = 1203.0
+offset_bottom = 573.0
 alignment = 1
 theme = SubResource("Invitation")
-theme_override_constants/separation = 15
+theme_override_constants/separation = 5
 
 [node name="Title" type="Label" parent="Front/Invitation"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.26, 0.09, 0.13, 1)
-theme_override_font_sizes/font_size = 34
+theme_override_colors/font_color = Color(0.10, 0.10, 0.11, 1)
+theme_override_font_sizes/font_size = 29
 text = "CIRCUS DND"
 horizontal_alignment = 1
 
@@ -117,24 +125,33 @@ theme_override_styles/separator = SubResource("Rule")
 
 [node name="Play" type="Button" parent="Front/Invitation"]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 54)
+custom_minimum_size = Vector2(0, 42)
+focus_neighbor_top = NodePath("../Exit")
+focus_neighbor_bottom = NodePath("../Options")
 mouse_default_cursor_shape = 2
 theme_override_styles/normal = SubResource("RedInk")
 theme_override_styles/hover = SubResource("DarkInk")
-theme_override_colors/font_color = Color(1, 0.9, 0.74, 1)
-theme_override_colors/font_focus_color = Color(1, 0.9, 0.74, 1)
+theme_override_styles/focus = SubResource("EntryFocus")
+theme_override_colors/font_color = Color(0.96, 0.95, 0.94, 1)
+theme_override_colors/font_focus_color = Color(0.96, 0.95, 0.94, 1)
 text = "Войти в цирк"
 
 [node name="Options" type="Button" parent="Front/Invitation"]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 54)
+custom_minimum_size = Vector2(0, 36)
+focus_neighbor_top = NodePath("../Play")
+focus_neighbor_bottom = NodePath("../Exit")
 mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 23
 text = "Настройки"
 
 [node name="Exit" type="Button" parent="Front/Invitation"]
 layout_mode = 2
-custom_minimum_size = Vector2(0, 54)
+custom_minimum_size = Vector2(0, 36)
+focus_neighbor_top = NodePath("../Options")
+focus_neighbor_bottom = NodePath("../Play")
 mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 23
 text = "Выход"
 
 [connection signal="pressed" from="Front/Invitation/Play" to="." method="_show_levels"]

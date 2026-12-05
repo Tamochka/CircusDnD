@@ -9,7 +9,6 @@ const DEFAULTS := {
 	"interact": KEY_E,
 	"wait": KEY_SPACE,
 	"restart": KEY_R,
-	"toggle_speed": KEY_F,
 }
 const SMOOTH_MOVE_SECONDS := 0.24
 

@@ -1,0 +1,47 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
+[ext_resource type="Script" path="res://gameplay/chamber_level.gd" id="level"]
+
+[node name="Workshop" unique_id=1731434432 instance=ExtResource("base")]
+script = ExtResource("level")
+item_name = ""
+search_hint = ""
+reminder = PackedStringArray()
+acceptance = PackedStringArray()
+reminder_emotions = PackedInt32Array()
+acceptance_emotions = PackedInt32Array()
+item_in_cabinet = false
+guide_lines = PackedStringArray()
+guide_emotions = PackedInt32Array()
+objective_text = "Мастерская. Ящик — на плиту. Люки проваливаются за тобой. Рычаги: правый, левый, средний. Дверь-метроном считает ходы."
+
+[node name="Board" parent="." index="0" unique_id=856785371]
+layout = "##############################################
+#...T....#####B######L#L#L####################
+#........#.ZZZZZZ.#........#......############
+#...C....#.ZZZZZZ.#........#......############
+#.P......1.ZZZZZZ.2........3......1.........E#
+#........#.ZZZZZZ.#........#......############
+#.....C..#.ZZZZZZ.#........#......############
+#........#####################################
+##############################################"
+button_links = Array[Dictionary]([{
+"button": Vector2i(14, 1),
+"door": Vector2i(18, 4)
+}])
+plate_links = Array[Dictionary]([{
+"door": Vector2i(9, 4),
+"plate": Vector2i(4, 1)
+}])
+vent_links = Array[Dictionary]([])
+npc_type = "card_artist"
+metronome_links = Array[Dictionary]([{
+"door": Vector2i(34, 4),
+"offset": 0,
+"period": 3
+}])
+sequence_links = Array[Dictionary]([{
+"door": Vector2i(27, 4),
+"levers": [Vector2i(25, 1), Vector2i(21, 1), Vector2i(23, 1)]
+}])

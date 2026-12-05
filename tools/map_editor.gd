@@ -18,7 +18,7 @@ const MechanismArt = preload("res://gameplay/mechanism_art.gd")
 const DoorArt = preload("res://gameplay/door_art.gd")
 const WALL_AUTOTILE := preload("res://assets/world/wall_autotile.png")
 const TILE := 24
-const SYMBOLS := [".", "#", "H", "G", "P", "S", "N", "D", "F", "X", "B", "V", "I", "E", "M", "T", "1", "2", "3"]
+const SYMBOLS := [".", "#", "H", "G", "P", "S", "N", "D", "F", "X", "B", "V", "I", "E", "M", "T", "1", "2", "3", "L", "O", "Z", "C"]
 const COLORS := [
 	Color("#20212a"), Color("#777985"), Color("#f38bb7"), Color("#edb561"),
 	Color("#bcecff"), Color("#eb4d57"), Color("#bda5ff"), Color("#a9424b"),
@@ -30,6 +30,12 @@ var rows: Array[String] = []
 var selected := 1
 var dirty := false
 var links: Array[Dictionary] = []
+## Рычаги по порядку → дверь: {"levers": [Vector2i...], "door": Vector2i}.
+var sequence_links: Array[Dictionary] = []
+## Вентиль (гнездо O) → дверь: {"socket": Vector2i, "door": Vector2i}.
+var socket_links: Array[Dictionary] = []
+## Рычаги, набранные для новой последовательности.
+var _sequence_pending: Array[Vector2i] = []
 var plate_links: Array[Dictionary] = []
 var link_kind := "button"
 var vent_links: Array[Dictionary] = []
@@ -129,10 +135,18 @@ func _ready() -> void:
 	%Palette.item_selected.connect(_select)
 	%Save.pressed.connect(_save)
 	%Palette.select(selected)
-	for entry in ["Дракон (2×2)", "Точка спавна дракона", "Дверь · случайная", "Кнопка дверей", "Вентиляция", "Предмет", "Выход", "Паутина", "Нажимная плита"]:
+	for entry in ["Дракон (2×2)", "Точка спавна дракона", "Дверь · случайная", "Кнопка дверей", "Вентиляция", "Предмет · вентиль", "Выход", "Паутина", "Нажимная плита"]:
 		%Palette.add_item(entry)
 	for door_name in DoorArt.NAMES.values():
 		%Palette.add_item("Дверь · " + door_name)
+	# Порядок — как в хвосте SYMBOLS: L, O, Z, C.
+	for entry in ["Рычаг", "Гнездо вентиля", "Люк", "Ящик"]:
+		%Palette.add_item(entry)
+	# Пункт палитры помнит свой символ: так можно убрать «Переключатель» —
+	# это тот же рычаг, а что он делает, решает связь (дверь или портал).
+	for i in %Palette.item_count:
+		%Palette.set_item_metadata(i, i)
+	%Palette.remove_item(SYMBOLS.find("S"))
 	var toolbar := %Save.get_parent()
 	status.reparent(toolbar.get_parent())
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -199,14 +213,15 @@ func _make_icon_button(label: String, hint: String, callback: Callable) -> Butto
 func _make_tools_menu() -> MenuButton:
 	var menu := MenuButton.new()
 	menu.text = "Инструменты"
+	# Выглядит как обычная кнопка панели, а не как голый текст.
+	menu.flat = false
+	for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+		menu.add_theme_stylebox_override(state, %Save.get_theme_stylebox(state))
 	var popup := menu.get_popup()
 	popup.add_item("Новая карта…", 8)
 	popup.add_item("Логика карты…", 9)
 	popup.add_separator()
-	popup.add_item("Связать кнопку и дверь", 0)
-	popup.add_item("Связать плиту и дверь", 1)
-	popup.add_item("Связать вентиляции", 2)
-	popup.add_item("Связать свич и портал", 11)
+	popup.add_item("Связать", 16)
 	popup.add_item("Удалить связь", 3)
 	popup.add_item("Маршрут гоблина", 4)
 	popup.add_item("Маршрут дракона", 10)
@@ -237,6 +252,9 @@ func _on_tool_selected(id: int) -> void:
 		9: _open_logic()
 		12: _validate_map()
 		13: _open_settings()
+		14: _start_kind_linking("sequence")
+		15: _start_kind_linking("socket")
+		16: _start_kind_linking("any")
 
 
 func _build_resize_dialog() -> void:
@@ -428,6 +446,8 @@ func _create_new_map() -> void:
 	board.layout = "\n".join(_blank_rows(int(new_width.value), int(new_height.value)))
 	board.button_links.clear()
 	board.plate_links.clear()
+	board.sequence_links.clear()
+	board.socket_links.clear()
 	board.vent_links.clear()
 	board.vent_links_configured = true
 	board.portal_switch_links.clear()
@@ -472,6 +492,59 @@ func _blank_rows(width: int, height: int) -> Array[String]:
 	var start_y := clampi(height / 2, 1, height - 2)
 	made[start_y] = _replace_cell(made[start_y], start_x, "P")
 	return made
+
+
+## Точка маршрута гоблина: любая клетка, по которой можно пройти
+## (включая свой пост G, выход E, люк Z), кроме стен, мебели и дверей.
+const ROUTE_BLOCKERS := ["#", "H", "S", "N", "B", "L", "O", "C"]
+
+func _route_cell_ok(cell: Vector2i) -> bool:
+	if cell.y < 0 or cell.y >= rows.size() or cell.x < 0 or cell.x >= rows[cell.y].length():
+		return false
+	var symbol := _symbol_at(cell)
+	return symbol not in ROUTE_BLOCKERS and not DoorArt.is_door(symbol)
+
+
+var _route_cache := {}
+var _route_cache_key := ""
+
+
+## Кратчайший путь между точками маршрута по проходимым клеткам
+## (двери считаем проходимыми — их открывают). Пустой — пути нет.
+func _route_path(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
+	var key := "\n".join(rows)
+	if key != _route_cache_key:
+		_route_cache.clear()
+		_route_cache_key = key
+	var cache_key := "%s>%s" % [from, to]
+	if _route_cache.has(cache_key):
+		return _route_cache[cache_key]
+	var came := {from: from}
+	var queue: Array[Vector2i] = [from]
+	var head := 0
+	while head < queue.size():
+		var cell: Vector2i = queue[head]
+		head += 1
+		if cell == to:
+			break
+		for d in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
+			var next: Vector2i = cell + d
+			if came.has(next) or next.y < 0 or next.y >= rows.size() or next.x < 0 or next.x >= rows[next.y].length():
+				continue
+			var symbol := _symbol_at(next)
+			if symbol in ROUTE_BLOCKERS and next != to:
+				continue
+			came[next] = cell
+			queue.append(next)
+	var path: Array[Vector2i] = []
+	if came.has(to):
+		var cell := to
+		while cell != from:
+			path.push_front(cell)
+			cell = came[cell]
+		path.push_front(from)
+	_route_cache[cache_key] = path
+	return path
 
 
 func _map_validation_errors() -> PackedStringArray:
@@ -523,6 +596,20 @@ func _map_validation_errors() -> PackedStringArray:
 			errors.append("Связь плиты %d начинается не с T." % (index + 1))
 		if not DoorArt.is_door(_symbol_at(door)):
 			errors.append("Связь плиты %d указывает не на дверь." % (index + 1))
+	for index in range(sequence_links.size()):
+		var link: Dictionary = sequence_links[index]
+		for lever in link.get("levers", []):
+			if _symbol_at(lever) != "L":
+				errors.append("Последовательность %d: не все её точки — рычаги L." % (index + 1))
+				break
+		if not DoorArt.is_door(_symbol_at(link.get("door", Vector2i(-1, -1)))):
+			errors.append("Последовательность %d указывает не на дверь." % (index + 1))
+	for index in range(socket_links.size()):
+		var link: Dictionary = socket_links[index]
+		if _symbol_at(link.get("socket", Vector2i(-1, -1))) != "O":
+			errors.append("Связь вентиля %d начинается не с гнезда O." % (index + 1))
+		if not DoorArt.is_door(_symbol_at(link.get("door", Vector2i(-1, -1)))):
+			errors.append("Связь вентиля %d указывает не на дверь." % (index + 1))
 	for index in range(vent_links.size()):
 		var link: Dictionary = vent_links[index]
 		var first: Vector2i = link.get("first", Vector2i(-1, -1))
@@ -533,8 +620,11 @@ func _map_validation_errors() -> PackedStringArray:
 		var link: Dictionary = portal_switch_links[index]
 		if _symbol_at(link.get("portal", Vector2i(-1, -1))) != "V":
 			errors.append("Связь переключателя %d указывает не на V." % (index + 1))
-		if _symbol_at(link.get("switch", Vector2i(-1, -1))) != "S":
-			errors.append("Связь переключателя %d указывает не на S." % (index + 1))
+		var switch_cell: Vector2i = link.get("switch", Vector2i(-1, -1))
+		if _symbol_at(switch_cell) not in ["S", "L"]:
+			errors.append("Связь рычага с порталом %d указывает не на рычаг." % (index + 1))
+		elif sequence_links.any(func(l): return switch_cell in l.levers):
+			errors.append("Рычаг %s и переключает портал, и открывает дверь — выбери что-то одно." % switch_cell)
 
 	for index in range(goblin_routes.size()):
 		var route: Dictionary = goblin_routes[index]
@@ -542,7 +632,7 @@ func _map_validation_errors() -> PackedStringArray:
 		if _symbol_at(start) != "G":
 			errors.append("Маршрут гоблина %d начинается не с G." % (index + 1))
 		for point in route.get("points", []):
-			if not point is Vector2i or _symbol_at(point) not in [".", "V", "I", "M", "T"]:
+			if not point is Vector2i or not _route_cell_ok(point):
 				errors.append("Маршрут гоблина %d содержит непроходимую точку." % (index + 1))
 	for zone_name in ["patrol_avoid", "patrol_forbidden"]:
 		var zone: Array[Vector2i] = patrol_avoid if zone_name == "patrol_avoid" else patrol_forbidden
@@ -1287,6 +1377,8 @@ func _apply_resize() -> void:
 	rows = resized
 	links = links.filter(func(link): return _in_bounds(link.button, width, height) and _in_bounds(link.door, width, height))
 	plate_links = plate_links.filter(func(link): return _in_bounds(link.plate, width, height) and _in_bounds(link.door, width, height))
+	sequence_links = sequence_links.filter(func(link): return _in_bounds(link.door, width, height) and link.levers.all(func(l): return _in_bounds(l, width, height)))
+	socket_links = socket_links.filter(func(link): return _in_bounds(link.socket, width, height) and _in_bounds(link.door, width, height))
 	vent_links = vent_links.filter(func(link): return _in_bounds(link.first, width, height) and _in_bounds(link.second, width, height))
 	events = events.filter(func(event): return _in_bounds(event.source, width, height) and _in_bounds(event.target, width, height))
 	patrol_avoid = patrol_avoid.filter(func(cell): return _in_bounds(cell, width, height))
@@ -1299,7 +1391,10 @@ func _apply_resize() -> void:
 		for point in route.points:
 			if _in_bounds(point, width, height):
 				points.append(point)
-		kept_routes.append({"start": route.start, "points": points})
+		var kept := {"start": route.start, "points": points}
+		if route.has("face"):
+			kept["face"] = route.face
+		kept_routes.append(kept)
 	goblin_routes = kept_routes
 	dragon_route = dragon_route.filter(func(point): return _in_bounds(point, width, height))
 	if not _in_bounds(dragon_spawn_point, width, height):
@@ -1362,6 +1457,8 @@ func _snapshot() -> Dictionary:
 		"rows": rows.duplicate(),
 		"links": links.duplicate(true),
 		"plate_links": plate_links.duplicate(true),
+		"sequence_links": sequence_links.duplicate(true),
+		"socket_links": socket_links.duplicate(true),
 		"vent_links": vent_links.duplicate(true),
 		"portal_switch_links": portal_switch_links.duplicate(true),
 		"goblin_routes": goblin_routes.duplicate(true),
@@ -1390,6 +1487,8 @@ func _restore(state: Dictionary) -> void:
 	rows.assign(state.rows)
 	links.assign(state.links.duplicate(true))
 	plate_links.assign(state.plate_links.duplicate(true))
+	sequence_links.assign(state.get("sequence_links", []).duplicate(true))
+	socket_links.assign(state.get("socket_links", []).duplicate(true))
 	vent_links.assign(state.vent_links.duplicate(true))
 	portal_switch_links.assign(state.get("portal_switch_links", []).duplicate(true))
 	goblin_routes.assign(state.goblin_routes.duplicate(true))
@@ -1411,12 +1510,20 @@ func _restore(state: Dictionary) -> void:
 			logic_script_select.select(index)
 			_select_logic_script(index)
 	selected_button = Vector2i(-1, -1)
+	_sequence_pending.clear()
 	dirty = true
 	_refresh_canvas()
 	_suspend_history = false
 
 
 func _undo() -> void:
+	# Сначала отменяется недонабранная цепочка рычагов.
+	if not _sequence_pending.is_empty():
+		_sequence_pending.clear()
+		selected_button = Vector2i(-1, -1)
+		canvas.queue_redraw()
+		_status("Набор рычагов сброшен.")
+		return
 	if undo_stack.is_empty():
 		_status("Нечего отменять.")
 		return
@@ -1533,11 +1640,12 @@ func _register_level(path: String) -> int:
 
 
 func _select_level(index: int) -> void:
-	if dirty:
-		level_select.select(current_level_index)
-		_status("Сначала сохрани текущую карту.")
-		return
+	# Несохранённые правки просто теряются: переключение не блокируем.
+	var lost := dirty
+	dirty = false
 	_load_level(index)
+	if lost:
+		_status("Карта переключена, несохранённые правки прошлой карты отброшены.")
 
 
 func _load_level(index: int) -> void:
@@ -1561,6 +1669,8 @@ func _load_level(index: int) -> void:
 	dragon_spawn_chance = board.dragon_spawn_chance
 	links.assign(board.button_links.duplicate(true))
 	plate_links.assign(board.plate_links.duplicate(true))
+	sequence_links.assign(board.sequence_links.duplicate(true))
+	socket_links.assign(board.socket_links.duplicate(true))
 	goblin_routes.assign(board.goblin_routes.duplicate(true))
 	dragon_route.assign(board.dragon_route)
 	patrol_avoid.assign(board.patrol_avoid)
@@ -1596,6 +1706,7 @@ func _load_level(index: int) -> void:
 	editing_route = false
 	editing_dragon_route = false
 	event_mode = ""
+	_sequence_pending.clear()
 	selected_button = Vector2i(-1, -1)
 	zone_mode = 0
 	zone_select.select(0)
@@ -1621,6 +1732,8 @@ func _draw_map() -> void:
 			if preview:
 				canvas.draw_texture_rect(GridBoard.FLOOR_TILE, rect, false)
 				canvas.draw_texture_rect(preview, rect, false)
+				if symbol == "O":
+					GridBoard.draw_socket_hint(canvas, rect)
 				continue
 			canvas.draw_rect(rect, COLORS[index] if index >= 0 else Color.MAGENTA)
 			canvas.draw_rect(rect, Color("#444653"), false)
@@ -1643,6 +1756,24 @@ func _draw_map() -> void:
 	for link in plate_links:
 		canvas.draw_line(Vector2(link.plate * TILE) + Vector2.ONE * TILE / 2,
 			Vector2(link.door * TILE) + Vector2.ONE * TILE / 2, Color("#a9e788"), 3)
+	for link in socket_links:
+		canvas.draw_line(Vector2(link.socket * TILE) + Vector2.ONE * TILE / 2,
+			Vector2(link.door * TILE) + Vector2.ONE * TILE / 2, Color("#ffd166"), 3)
+	var seq_font := ThemeDB.fallback_font
+	var sequences: Array = sequence_links.duplicate()
+	if not _sequence_pending.is_empty():
+		sequences.append({"levers": _sequence_pending, "door": Vector2i(-1, -1)})
+	for link in sequences:
+		var levers: Array = link.levers
+		for i in levers.size():
+			var p := Vector2(levers[i] * TILE)
+			if i > 0:
+				canvas.draw_dashed_line(Vector2(levers[i - 1] * TILE) + Vector2.ONE * TILE / 2, p + Vector2.ONE * TILE / 2, Color("#ff9f43"), 2, 5)
+			canvas.draw_circle(p + Vector2(TILE - 9, 9), 9, Color("#ff9f43"))
+			canvas.draw_string(seq_font, p + Vector2(TILE - 14, 14), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.BLACK)
+		if link.door != Vector2i(-1, -1) and not levers.is_empty():
+			canvas.draw_line(Vector2(levers[-1] * TILE) + Vector2.ONE * TILE / 2,
+				Vector2(link.door * TILE) + Vector2.ONE * TILE / 2, Color("#ff9f43"), 3)
 	for link in vent_links:
 		canvas.draw_line(Vector2(link.first * TILE) + Vector2.ONE * TILE / 2,
 			Vector2(link.second * TILE) + Vector2.ONE * TILE / 2, Color("#e878ff"), 3)
@@ -1657,13 +1788,44 @@ func _draw_map() -> void:
 			Vector2(target * TILE) + Vector2.ONE * TILE / 2, event_color, 3)
 		canvas.draw_circle(Vector2(target * TILE) + Vector2.ONE * TILE / 2, 5, event_color)
 	for route in goblin_routes:
+		if route.has("face"):
+			var center := Vector2(route.start * TILE) + Vector2.ONE * TILE / 2
+			var dir := Vector2(route.face)
+			var tip := center + dir * TILE * 0.9
+			canvas.draw_line(center, tip, Color("#ffd166"), 3)
+			canvas.draw_colored_polygon(PackedVector2Array([tip + dir * 6, tip + dir.orthogonal() * 6, tip - dir.orthogonal() * 6]), Color("#ffd166"))
+		# Рисуем путь, которым гоблин реально пойдёт (обход стен);
+		# красный пунктир — между точками пути нет.
 		var previous: Vector2i = route.start
-		for point in route.points:
+		var stops: Array = route.points.duplicate()
+		stops.append(route.start)  # гоблин возвращается к началу
+		for i in stops.size():
+			var point: Vector2i = stops[i]
 			if point != previous:
-				canvas.draw_line(Vector2(previous * TILE) + Vector2.ONE * TILE / 2,
-					Vector2(point * TILE) + Vector2.ONE * TILE / 2, Color("#9bff83"), 2)
-			canvas.draw_circle(Vector2(point * TILE) + Vector2.ONE * TILE / 2, 4, Color("#9bff83"))
+				var path := _route_path(previous, point)
+				if path.is_empty():
+					canvas.draw_dashed_line(Vector2(previous * TILE) + Vector2.ONE * TILE / 2,
+						Vector2(point * TILE) + Vector2.ONE * TILE / 2, Color("#ff4d4d"), 2, 6)
+				else:
+					var line := PackedVector2Array()
+					for cell in path:
+						line.append(Vector2(cell * TILE) + Vector2.ONE * TILE / 2)
+					var color := Color("#9bff83") if i < stops.size() - 1 else Color("#9bff83", 0.4)
+					canvas.draw_polyline(line, color, 2)
+			if i < stops.size() - 1:
+				canvas.draw_circle(Vector2(point * TILE) + Vector2.ONE * TILE / 2, 4, Color("#9bff83"))
 			previous = point
+	if editing_dragon_route:
+		# Где Дракон (2×2) помещается: подсвечиваем все клетки, которые он может занять.
+		var room := {}
+		for y in range(rows.size() - 1):
+			for x in range(rows[0].length() - 1):
+				var origin := Vector2i(x, y)
+				if _dragon_origin_is_clear(origin):
+					for offset in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.ONE]:
+						room[origin + offset] = true
+		for cell in room:
+			canvas.draw_rect(Rect2(Vector2(cell * TILE), Vector2.ONE * TILE), Color("#ff7d9c", 0.22))
 	if not dragon_route.is_empty():
 		var previous_dragon := _dragon_route_anchor()
 		for point in dragon_route:
@@ -1827,6 +1989,17 @@ func _map_input(event: InputEvent) -> void:
 			_status("Свич подключён к порталу. Он переключит второй endpoint при включении.")
 		canvas.queue_redraw()
 		return
+	if linking and link_kind in ["sequence", "socket", "any"]:
+		if not event is InputEventMouseButton or not event.pressed:
+			return
+		# Каждая связь — отдельный шаг отмены (Ctrl+Z убирает её).
+		var before := _snapshot()
+		_link_mechanism(cell, erase)
+		if _snapshot() != before:
+			undo_stack.append(before)
+			redo_stack.clear()
+		canvas.queue_redraw()
+		return
 	if linking:
 		if not event is InputEventMouseButton or not event.pressed:
 			return
@@ -1901,6 +2074,9 @@ func _map_input(event: InputEvent) -> void:
 		dragon_spawn_point = Vector2i(-1, -1)
 	links = links.filter(func(link): return link.button != cell and link.door != cell)
 	plate_links = plate_links.filter(func(link): return link.plate != cell and link.door != cell)
+	sequence_links = sequence_links.filter(func(link): return cell not in link.levers and link.door != cell)
+	_sequence_pending.clear()
+	socket_links = socket_links.filter(func(link): return link.socket != cell and link.door != cell)
 	vent_links = vent_links.filter(func(link): return link.first != cell and link.second != cell)
 	portal_switch_links = portal_switch_links.filter(func(link): return link.portal != cell and link.switch != cell)
 	goblin_routes = goblin_routes.filter(func(route): return route.start != cell and cell not in route.points)
@@ -1921,7 +2097,7 @@ func _select(index: int) -> void:
 	zone_mode = 0
 	if zone_select != null:
 		zone_select.select(0)
-	selected = index
+	selected = int(%Palette.get_item_metadata(index))
 	linking = false
 	linking_vents = false
 	linking_portal_switch = false
@@ -1968,6 +2144,158 @@ func _start_linking() -> void:
 	selected_button = Vector2i(-1, -1)
 	canvas.queue_redraw()
 	_status("Режим связи: нажми кнопку, затем дверь. ПКМ на кнопке удаляет связь." if linking else "Режим рисования.")
+
+
+func _link_mechanism(cell: Vector2i, erase: bool) -> void:
+	var symbol := _symbol_at(cell)
+	if link_kind == "any":
+		_link_any(cell, symbol, erase)
+		return
+	if link_kind == "sequence":
+		if erase:
+			sequence_links = sequence_links.filter(func(link): return cell not in link.levers)
+			_sequence_pending.erase(cell)
+			dirty = true
+			_status("Последовательность с этим рычагом удалена.")
+		elif symbol == "L":
+			if cell in _sequence_pending:
+				_status("Этот рычаг уже в последовательности.")
+				return
+			_sequence_pending.append(cell)
+			_status("Рычаг №%d. Ещё рычаг или дверь." % _sequence_pending.size())
+		elif DoorArt.is_door(symbol):
+			if _sequence_pending.size() < 2:
+				_status("Нужно хотя бы два рычага, потом дверь.")
+				return
+			# Рычаг может быть только в одной последовательности.
+			sequence_links = sequence_links.filter(func(link): return link.levers.all(func(l): return l not in _sequence_pending))
+			sequence_links.append({"levers": _sequence_pending.duplicate(), "door": cell})
+			_sequence_pending.clear()
+			dirty = true
+			_status("Последовательность создана. Можно набирать следующую.")
+		return
+	# socket
+	if erase:
+		socket_links = socket_links.filter(func(link): return link.socket != cell)
+		selected_button = Vector2i(-1, -1)
+		dirty = true
+		_status("Связь вентиля удалена.")
+	elif symbol == "O":
+		selected_button = cell
+		_status("Теперь нажми на дверь.")
+	elif DoorArt.is_door(symbol) and selected_button != Vector2i(-1, -1):
+		socket_links = socket_links.filter(func(link): return link.socket != selected_button)
+		socket_links.append({"socket": selected_button, "door": cell})
+		selected_button = Vector2i(-1, -1)
+		dirty = true
+		_status("Вентиль связан с дверью.")
+
+
+## Одна связь на всё. Сначала источник, потом цель — что получится, решают символы:
+## кнопка/плита/гнездо → дверь; рычаг → дверь (несколько рычагов подряд = порядок);
+## рычаг ↔ портал = переключатель; портал ↔ портал = вентиляция. ПКМ — снять все связи клетки.
+func _link_any(cell: Vector2i, symbol: String, erase: bool) -> void:
+	var lever := symbol in ["L", "S"]
+	if erase:
+		links = links.filter(func(l): return l.button != cell and l.door != cell)
+		plate_links = plate_links.filter(func(l): return l.plate != cell and l.door != cell)
+		socket_links = socket_links.filter(func(l): return l.socket != cell and l.door != cell)
+		sequence_links = sequence_links.filter(func(l): return cell not in l.levers and l.door != cell)
+		vent_links = vent_links.filter(func(l): return l.first != cell and l.second != cell)
+		portal_switch_links = portal_switch_links.filter(func(l): return l.portal != cell and l.switch != cell)
+		_sequence_pending.clear()
+		selected_button = Vector2i(-1, -1)
+		dirty = true
+		_status("Связи этой клетки сняты.")
+		return
+	var source := selected_button
+	var source_symbol := _symbol_at(source) if source != Vector2i(-1, -1) else ""
+	if DoorArt.is_door(symbol):
+		match source_symbol:
+			"B":
+				var link := {"button": source, "door": cell}
+				if not links.has(link):
+					links.append(link)
+				_status("Кнопка → дверь. Можно нажать ещё дверь.")
+			"T":
+				var link := {"plate": source, "door": cell}
+				if not plate_links.has(link):
+					plate_links.append(link)
+				_status("Плита → дверь. Можно нажать ещё дверь.")
+			"O":
+				socket_links = socket_links.filter(func(l): return l.socket != source)
+				socket_links.append({"socket": source, "door": cell})
+				selected_button = Vector2i(-1, -1)
+				_status("Вентиль → дверь: вставить и провернуть — дверь откроется.")
+			"L", "S":
+				var levers := _sequence_pending.duplicate()
+				# Тот же набор рычагов может открывать несколько дверей; другой
+				# набор с этими рычагами заменяется.
+				sequence_links = sequence_links.filter(func(l): return l.levers == levers or l.levers.all(func(x): return x not in levers))
+				var link := {"levers": levers, "door": cell}
+				if not sequence_links.has(link):
+					sequence_links.append(link)
+				var count := sequence_links.filter(func(l): return l.levers == levers).size()
+				_status(("Рычаг → дверь" if levers.size() == 1 else "Рычаги по порядку (%d) → дверь" % levers.size()) + " (дверей: %d). Можно нажать ещё дверь." % count)
+			_:
+				_status("Сначала нажми, что открывает дверь: кнопку, плиту, рычаг или гнездо вентиля.")
+				return
+		dirty = true
+		return
+	if symbol == "V" and source_symbol in ["L", "S"] and _sequence_pending.size() == 1:
+		portal_switch_links = portal_switch_links.filter(func(l): return l.portal != cell)
+		portal_switch_links.append({"portal": cell, "switch": source})
+		_sequence_pending.clear()
+		selected_button = Vector2i(-1, -1)
+		dirty = true
+		_status("Рычаг → портал: переключает, куда ведёт портал.")
+		return
+	if symbol == "V" and source_symbol == "V" and source != cell:
+		if {"first": source, "second": cell} not in vent_links and {"first": cell, "second": source} not in vent_links:
+			vent_links.append({"first": source, "second": cell})
+		selected_button = Vector2i(-1, -1)
+		dirty = true
+		_status("Порталы связаны.")
+		return
+	if lever and source_symbol in ["V"]:
+		portal_switch_links = portal_switch_links.filter(func(l): return l.portal != source)
+		portal_switch_links.append({"portal": source, "switch": cell})
+		selected_button = Vector2i(-1, -1)
+		dirty = true
+		_status("Рычаг → портал: переключает, куда ведёт портал.")
+		return
+	if lever and source_symbol in ["L", "S"] and not sequence_links.any(func(l): return l.levers == _sequence_pending):
+		if cell in _sequence_pending:
+			_status("Этот рычаг уже в цепочке.")
+			return
+		_sequence_pending.append(cell)
+		_status("Рычаг №%d. Ещё рычаг или дверь." % _sequence_pending.size())
+		return
+	if symbol in ["B", "T", "O", "V"] or lever:
+		selected_button = cell
+		_sequence_pending.clear()
+		if lever:
+			_sequence_pending.append(cell)
+		var next: String = {"B": "дверь", "T": "дверь", "O": "дверь", "V": "второй портал или рычаг"}.get(symbol, "дверь, портал или следующий рычаг (порядок)")
+		_status("Выбрано. Теперь нажми %s." % next)
+		return
+	_status("Это не механизм. Начни с кнопки, плиты, рычага, гнезда или портала.")
+
+
+func _start_kind_linking(kind: String) -> void:
+	var enable := not linking if link_kind == kind else true
+	_start_linking()
+	link_kind = kind
+	linking = enable
+	_sequence_pending.clear()
+	if not linking:
+		_status("Режим рисования.")
+	elif kind == "sequence":
+		_status("Нажимай рычаги L в нужном порядке, потом дверь. ПКМ по рычагу удаляет его последовательность.")
+	elif kind == "any":
+		_status("Связать: нажми механизм (кнопка, плита, рычаг, гнездо, портал), потом цель. Несколько рычагов подряд — порядок. ПКМ снимает связи клетки.")
+	else:
+		_status("Нажми гнездо вентиля O, затем дверь. ПКМ по гнезду удаляет связь.")
 
 
 func _start_plate_linking() -> void:
@@ -2107,11 +2435,13 @@ func _edit_route(cell: Vector2i, erase: bool) -> void:
 				selected_button = route_start
 			dirty = true
 			_status("Маршрут удалён: гоблин будет блуждать.")
+	elif rows[cell.y][cell.x] == "G" and route_start == cell:
+		_cycle_goblin_face(cell)
 	elif rows[cell.y][cell.x] == "G":
 		route_start = cell
 		selected_button = cell
-		_status("Нажимай на клетки по порядку. Гоблин вернётся к началу.")
-	elif route_start != Vector2i(-1, -1) and rows[cell.y][cell.x] in [".", "V", "I", "M", "T"]:
+		_status("Нажимай на клетки по порядку. Гоблин вернётся к началу. Ещё клик по гоблину — направление взгляда часового.")
+	elif route_start != Vector2i(-1, -1) and _route_cell_ok(cell):
 		var found := false
 		for route in goblin_routes:
 			if route.start == route_start:
@@ -2123,6 +2453,29 @@ func _edit_route(cell: Vector2i, erase: bool) -> void:
 		dirty = true
 		_status("Точка добавлена. Ещё точка или другой гоблин; ПКМ по гоблину сбрасывает маршрут.")
 	canvas.queue_redraw()
+
+
+## Клик по уже выбранному гоблину: часовой (маршрут из одной точки)
+## смотрит в одну сторону. Круг: крутится → ↑ → → → ↓ → ← → крутится.
+func _cycle_goblin_face(cell: Vector2i) -> void:
+	const ORDER := [Vector2i.ZERO, Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
+	const NAMES := ["крутится", "вверх", "вправо", "вниз", "влево"]
+	var route: Dictionary = {}
+	for existing in goblin_routes:
+		if existing.start == cell:
+			route = existing
+			break
+	if route.is_empty():
+		route = {"start": cell, "points": [cell]}
+		goblin_routes.append(route)
+	route.points = [cell]
+	var next_index := (ORDER.find(route.get("face", Vector2i.ZERO)) + 1) % ORDER.size()
+	if next_index == 0:
+		route.erase("face")
+	else:
+		route["face"] = ORDER[next_index]
+	dirty = true
+	_status("Часовой стоит на месте и смотрит: %s." % NAMES[next_index])
 
 
 func _edit_dragon_route(cell: Vector2i, erase: bool) -> void:
@@ -2224,9 +2577,43 @@ func _delete_link_at(point: Vector2) -> void:
 			is_event = true
 			is_portal_switch = false
 			is_plate = false
+	# Рычаги (цепочка и → дверь) и вентиль → дверь.
+	var mech_kind := ""
+	var mech_index := -1
+	for index in range(sequence_links.size()):
+		var chain: Array = sequence_links[index].levers.duplicate()
+		chain.append(sequence_links[index].door)
+		for i in range(chain.size() - 1):
+			var start := Vector2(chain[i] * TILE) + Vector2.ONE * TILE / 2
+			var end := Vector2(chain[i + 1] * TILE) + Vector2.ONE * TILE / 2
+			var distance := point.distance_to(Geometry2D.get_closest_point_to_segment(point, start, end))
+			if distance < best_distance:
+				best_distance = distance
+				mech_kind = "sequence"
+				mech_index = index
+	for index in range(socket_links.size()):
+		var start := Vector2(socket_links[index].socket * TILE) + Vector2.ONE * TILE / 2
+		var end := Vector2(socket_links[index].door * TILE) + Vector2.ONE * TILE / 2
+		var distance := point.distance_to(Geometry2D.get_closest_point_to_segment(point, start, end))
+		if distance < best_distance:
+			best_distance = distance
+			mech_kind = "socket"
+			mech_index = index
+	if mech_kind != "":
+		_push_history()
+		if mech_kind == "sequence":
+			sequence_links.remove_at(mech_index)
+		else:
+			socket_links.remove_at(mech_index)
+		_sequence_pending.clear()
+		dirty = true
+		canvas.queue_redraw()
+		_status("Связь удалена. Сохрани карту.")
+		return
 	if best_index == -1:
 		_status("Рядом нет линии связи.")
 		return
+	_push_history()
 	if is_plate:
 		plate_links.remove_at(best_index)
 	elif is_event:
@@ -2283,6 +2670,8 @@ func _save() -> void:
 	scene.get_node("Board").layout = map
 	scene.get_node("Board").button_links = links.duplicate(true)
 	scene.get_node("Board").plate_links = plate_links.duplicate(true)
+	scene.get_node("Board").sequence_links = sequence_links.duplicate(true)
+	scene.get_node("Board").socket_links = socket_links.duplicate(true)
 	scene.get_node("Board").vent_links = vent_links.duplicate(true)
 	scene.get_node("Board").vent_links_configured = true
 	scene.get_node("Board").portal_switch_links = portal_switch_links.duplicate(true)

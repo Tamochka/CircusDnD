@@ -25,7 +25,11 @@ func click(editor: Control, cell: Vector2i) -> void:
 
 func paint(editor: Control, symbol: String, cell: Vector2i) -> void:
 	var palette := editor.get_node("%Palette") as OptionButton
-	var index: int = editor.SYMBOLS.find(symbol)
+	# Пункты палитры хранят индекс символа в метаданных (часть пунктов скрыта).
+	var index := -1
+	for i in palette.item_count:
+		if palette.get_item_metadata(i) == editor.SYMBOLS.find(symbol):
+			index = i
 	palette.select(index)
 	palette.item_selected.emit(index)
 	click(editor, cell)

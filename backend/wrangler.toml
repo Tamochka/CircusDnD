@@ -1,11 +1,33 @@
 name = "circusdnd-dialogue-backend"
 main = "worker.mjs"
 compatibility_date = "2026-12-04"
+workers_dev = true
+preview_urls = false
 
 [vars]
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 GROQ_MODEL = "qwen/qwen3.8-27b"
 GROQ_TIMEOUT_MS = "30000"
+# Задач на одно прохождение (с запасом на повторы).
+RUN_TASK_LIMIT = "150"
+# Общий потолок запросов в сутки; 0 — без потолка. Подстрой под лимит Groq.
+DAILY_REQUEST_LIMIT = "0"
+# Секрет пропусков НЕ здесь: npx wrangler secret put RUN_PASS_SECRET
+
+# 60 запросов в минуту с одного IP.
+[[ratelimits]]
+name = "IP_LIMITER"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 60
+  period = 60
+
+# Счётчики бюджета прохождения и дневного потолка.
+# Создать: npx wrangler kv namespace create COUNTERS — и вписать id сюда.
+[[kv_namespaces]]
+binding = "COUNTERS"
+id = "0b7e071969ce41e5a5b7b0edf5fb65bf"
 
 [observability]
 enabled = true

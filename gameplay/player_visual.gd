@@ -23,8 +23,10 @@ const PLAYER_ANIMATIONS := {
 	],
 }
 
-const BASE_SCALE := 0.16
-const BASE_Y := -2.0
+## Герой чуть ниже гоблинов (гоблин ≈34 px, герой ≈32 px): эльф — низшая каста.
+const BASE_SCALE := 0.14
+## Опускаем спрайт вместе с уменьшением, чтобы ноги стояли там же.
+const BASE_Y := 0.5
 
 var _sprite: AnimatedSprite2D
 var _was_moving := false

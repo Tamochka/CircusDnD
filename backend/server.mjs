@@ -11,6 +11,8 @@ export function createServer({ env = process.env, fetchImpl = fetch } = {}) {
           method: request.method,
           path: new URL(request.url ?? "/", "http://127.0.0.1").pathname,
           bodyText,
+          ip: request.socket.remoteAddress ?? "",
+          authorization: request.headers.authorization ?? "",
         },
         { env, fetchImpl },
       );

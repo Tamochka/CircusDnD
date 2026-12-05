@@ -1,0 +1,43 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
+[ext_resource type="Script" path="res://gameplay/beast_level.gd" id="level"]
+
+[node name="BeppiSurprise" unique_id=272916783 instance=ExtResource("base")]
+script = ExtResource("level")
+beast_cell = Vector2i(17, 2)
+escape_turns = 11
+charge_speed = 420.0
+memorial_caption = "Уборщик
+Он почти успел."
+item_name = ""
+search_hint = ""
+reminder = PackedStringArray()
+acceptance = PackedStringArray()
+reminder_emotions = PackedInt32Array()
+acceptance_emotions = PackedInt32Array()
+item_in_cabinet = false
+guide_lines = PackedStringArray()
+guide_emotions = PackedInt32Array()
+objective_text = "Артисты готовят клоуну «сюрприз». Подойди к гоблину на цепи и ослабь цепи (действие). Потом — беги к выходу, пока цепи держат."
+
+[node name="Board" parent="." index="0" unique_id=856785371]
+layout = "######################
+#P...#.......#.......#
+#..B.1.......2.......#
+#....#.......#.......#
+######.......#.V.....#
+#E.MM.V......#.......#
+######################"
+button_links = Array[Dictionary]([{
+"button": Vector2i(3, 2),
+"door": Vector2i(5, 2)
+}, {
+"button": Vector2i(3, 2),
+"door": Vector2i(13, 2)
+}])
+vent_links = Array[Dictionary]([{
+"first": Vector2i(15, 4),
+"second": Vector2i(6, 5)
+}])
+npc_type = "beppi"

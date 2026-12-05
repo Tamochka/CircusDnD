@@ -1,0 +1,39 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
+[ext_resource type="Script" path="res://gameplay/chamber_level.gd" id="level"]
+
+[node name="Magician4" instance=ExtResource("base")]
+script = ExtResource("level")
+guide_lines = PackedStringArray("Одна нора, два выхода. Фокусница решает, какой.", "Рычаг в соседнем зале. Фокуснице лень ходить, тебе — нет.")
+guide_emotions = PackedInt32Array(0, 0)
+objective_text = "Портал ведёт то в один зал, то в другой. Рычаг рядом с ним решает куда."
+
+[node name="Board" parent="." index="0"]
+layout = "##############################
+#P...#.......#################
+#N...#...M...####.........E###
+#..V.#.V.....L###..M.........#
+#....#...G...####......V....##
+#.M..#...M...####...........##
+#....#.......#################
+##############################"
+button_links = Array[Dictionary]([])
+vent_links = Array[Dictionary]([{
+"first": Vector2i(3, 3),
+"second": Vector2i(7, 3)
+}, {
+"first": Vector2i(3, 3),
+"second": Vector2i(23, 4)
+}])
+vent_links_configured = true
+portal_switch_links = Array[Dictionary]([{
+"portal": Vector2i(3, 3),
+"switch": Vector2i(13, 3)
+}])
+sequence_links = Array[Dictionary]([])
+goblin_routes = Array[Dictionary]([{
+"points": [Vector2i(9, 4), Vector2i(11, 1), Vector2i(7, 5)],
+"start": Vector2i(9, 4)
+}])
+npc_type = "magician"

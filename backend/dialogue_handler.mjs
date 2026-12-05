@@ -1,3 +1,5 @@
+import { checkIp, issuePass, verifyPass, spendRunBudget, spendDaily } from "./guard.mjs";
+
 const DEFAULT_GROQ_URL = "https://api.groq.com/openai/v1";
 const DEFAULT_MODEL = "qwen/qwen3.8-27b";
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -11,15 +13,16 @@ const DIALOGUE_SCHEMA = {
     lines: {
       type: "array",
       minItems: 1,
-      maxItems: 8,
+      maxItems: 20,
       items: {
         type: "object",
         additionalProperties: false,
         properties: {
+          n: { type: "integer" },
           text: { type: "string" },
           emotion: { type: "integer" },
         },
-        required: ["text", "emotion"],
+        required: ["n", "text", "emotion"],
       },
     },
     covered_facts: {
@@ -42,7 +45,7 @@ export function createConfig(env = {}) {
 }
 
 export async function handleDialogueRequest(
-  { method, path, bodyText = null },
+  { method, path, bodyText = null, ip = "", authorization = "" },
   { env = {}, fetchImpl = fetch } = {},
 ) {
   if (method === "OPTIONS") {
@@ -59,7 +62,25 @@ export async function handleDialogueRequest(
     });
   }
 
-  if (method === "POST" && path === "/v1/dialogue/generate") {
+  if (method === "POST" && !(await checkIp(env, ip))) {
+    return jsonResponse(429, { error: "too_many_requests" });
+  }
+
+  if (method === "POST" && path === "/v1/run/start") {
+    let body = {};
+    try {
+      body = JSON.parse(bodyText ?? "{}");
+    } catch {
+      return jsonResponse(400, { error: "invalid_json" });
+    }
+    if (typeof body.run_id !== "string" || body.run_id.length === 0 || body.run_id.length > 128) {
+      return jsonResponse(400, { error: "run_id_required" });
+    }
+    return jsonResponse(200, { pass: await issuePass(env, body.run_id) });
+  }
+
+  const chatter = path === "/v1/dialogue/chatter";
+  if (method === "POST" && (path === "/v1/dialogue/generate" || chatter)) {
     if (bodyText === null || utf8Bytes(bodyText) > MAX_BODY_BYTES) {
       return jsonResponse(413, { error: "request_too_large" });
     }
@@ -78,6 +99,14 @@ export async function handleDialogueRequest(
     if (!config.apiKey) {
       return jsonResponse(503, { error: "backend_missing_groq_api_key" });
     }
+    if (!chatter) {
+      const runId = await verifyPass(env, authorization);
+      if (!runId) return jsonResponse(401, { error: "run_pass_required" });
+      const budget = await spendRunBudget(env, runId);
+      if (budget !== true) return jsonResponse(429, { error: budget });
+    }
+    const daily = await spendDaily(env);
+    if (daily !== true) return jsonResponse(503, { error: daily });
 
     const result = await generateDialogue(task, config, fetchImpl);
     return jsonResponse(result.status, result.body);
@@ -92,8 +121,9 @@ async function generateDialogue(task, config, fetchImpl) {
   const payload = {
     model: config.model,
     stream: false,
-    temperature: 0.8,
-    max_tokens: 400,
+    temperature: 0.95,
+    // Groq резервирует max_tokens из лимита токенов в минуту — просим по размеру сцены.
+    max_tokens: outputBudget(task),
     messages: [
       {
         role: "system",
@@ -102,6 +132,10 @@ async function generateDialogue(task, config, fetchImpl) {
           "Не придумывай выборы, ветки, флаги, последствия или новые сюжетные факты.",
           "Сохраняй характер и стиль из задания.",
           "Обязательные слова должны встретиться в тексте буквально, без склонения.",
+          "Запрещённые слова не должны встретиться ни в каком виде.",
+          "Если задано line_count — ровно столько реплик, в том же порядке, что в черновике; в поле n каждой реплики — номер заменяемой реплики черновика (с 1). Без черновика n — просто порядковый номер.",
+          "Каждая реплика не длиннее max_line_chars символов.",
+          "Черновик — это смысл, а не текст: не копируй его реплики дословно, каждую скажи по-новому голосом персонажа.",
           "Верни только JSON по заданной схеме.",
         ].join(" "),
       },
@@ -113,7 +147,9 @@ async function generateDialogue(task, config, fetchImpl) {
           style: task.style,
           required_terms: task.required_terms,
           required_facts: task.required_facts,
-          line_limit: 8,
+          forbidden_terms: task.forbidden_terms ?? [],
+          line_count: task.line_count ?? 0,
+          max_line_chars: maxLineChars(task),
         }),
       },
     ],
@@ -140,9 +176,9 @@ async function generateDialogue(task, config, fetchImpl) {
     const data = await readUpstreamJson(upstream);
     if (!upstream.ok) {
       if (upstream.status === 429) {
-        return { status: 429, body: { error: "groq_rate_limited" } };
+        return { status: 429, body: { error: "groq_rate_limited", detail: String(data?.error?.message ?? "").slice(0, 300) } };
       }
-      return { status: 502, body: { error: "groq_request_failed", upstream_status: upstream.status } };
+      return { status: 502, body: { error: "groq_request_failed", upstream_status: upstream.status, detail: String(data?.error?.message ?? "").slice(0, 300) } };
     }
     const content = data?.choices?.[0]?.message?.content;
     if (typeof content !== "string" || content.trim().length === 0) {
@@ -157,6 +193,10 @@ async function generateDialogue(task, config, fetchImpl) {
     if (!dialogue || !Array.isArray(dialogue.lines) || !Array.isArray(dialogue.covered_facts)) {
       return { status: 502, body: { error: "groq_output_has_invalid_shape" } };
     }
+    const rejected = checkOutput(dialogue, task);
+    if (rejected) {
+      return { status: 502, body: { error: "output_rejected", reason: rejected } };
+    }
     return { status: 200, body: dialogue };
   } catch (error) {
     if (error?.name === "AbortError") {
@@ -166,6 +206,34 @@ async function generateDialogue(task, config, fetchImpl) {
   } finally {
     clearTimeout(timeout);
   }
+}
+
+export function outputBudget(task) {
+  const lines = Number.isInteger(task.line_count) && task.line_count > 0 ? task.line_count : 2;
+  return Math.min(1500, 60 + lines * Math.ceil(maxLineChars(task) / 2.2));
+}
+
+function maxLineChars(task) {
+  return Number.isInteger(task.max_line_chars) && task.max_line_chars > 0 ? task.max_line_chars : 160;
+}
+
+// Та же проверка, что в игре: число реплик, длина, запрещённые слова.
+export function checkOutput(dialogue, task) {
+  const texts = dialogue.lines.map((line) => (typeof line === "string" ? line : String(line?.text ?? "")));
+  if (Number.isInteger(task.line_count) && task.line_count > 0 && texts.length !== task.line_count) {
+    return "line_count";
+  }
+  if (Number.isInteger(task.line_count) && task.line_count > 0
+    && dialogue.lines.some((line, i) => typeof line === "object" && line !== null && "n" in line && line.n !== i + 1)) {
+    return "line_order";
+  }
+  const limit = maxLineChars(task);
+  if (texts.some((text) => text.length > limit)) return "line_too_long";
+  const all = texts.join("\n").toLowerCase();
+  for (const term of task.forbidden_terms ?? []) {
+    if (String(term).trim() && all.includes(String(term).trim().toLowerCase())) return "forbidden_term";
+  }
+  return null;
 }
 
 function validateTask(task) {
@@ -200,7 +268,7 @@ function utf8Bytes(value) {
 function corsHeaders() {
   return {
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
   };
 }

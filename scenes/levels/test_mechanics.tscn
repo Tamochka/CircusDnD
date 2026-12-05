@@ -1,8 +1,16 @@
-[gd_scene format=3 uid="uid://bb0fi2waw44ek"]
+[gd_scene format=3 uid="uid://bf1u7wuk3uudw"]
 
 [ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
+[ext_resource type="Texture2D" uid="uid://bau12s2bq244n" path="res://assets/world/walls/circus_wall.png" id="circus_wall"]
+[ext_resource type="Texture2D" uid="uid://st2boormivrg" path="res://assets/world/walls/clown_wall.png" id="clown_wall"]
+[ext_resource type="Texture2D" uid="uid://dlssdloaeemxk" path="res://assets/world/walls/green_left.png" id="green_left"]
+[ext_resource type="Texture2D" uid="uid://b2ay8l6f13343" path="res://assets/world/walls/green_mid.png" id="green_mid"]
+[ext_resource type="Texture2D" uid="uid://dmknqemhr7w0d" path="res://assets/world/walls/green_right.png" id="green_right"]
 [ext_resource type="Texture2D" uid="uid://cwwty4uc34b6n" path="res://assets/items/circus_key.png" id="item"]
 [ext_resource type="Script" uid="uid://165go6atdwuk" path="res://gameplay/chamber_level.gd" id="level"]
+[ext_resource type="Texture2D" uid="uid://bqpk6c5d712jo" path="res://assets/world/walls/pink_left.png" id="pink_left"]
+[ext_resource type="Texture2D" uid="uid://530tsy7lcsxd" path="res://assets/world/walls/pink_mid.png" id="pink_mid"]
+[ext_resource type="Texture2D" uid="uid://b4nut37i1ldre" path="res://assets/world/walls/pink_right.png" id="pink_right"]
 
 [node name="TestMechanics" unique_id=1194309274 instance=ExtResource("base")]
 script = ExtResource("level")
@@ -10,61 +18,139 @@ item_name = "бутафорский ключ"
 search_hint = ""
 reminder = PackedStringArray()
 acceptance = PackedStringArray()
+reminder_emotions = PackedInt32Array()
+acceptance_emotions = PackedInt32Array()
 item_in_cabinet = false
+guide_lines = PackedStringArray()
+guide_emotions = PackedInt32Array()
+objective_text = ""
+ease_open_doors = Array[Vector2i]([])
+ease_remove_goblins = Array[Vector2i]([])
 
 [node name="Board" parent="." index="0" unique_id=856785371]
-layout = "##################################
-#...........#.......#............#
-#...........#.......#............#
-#.....V.....#.......#.......V....#
-#...........X....V..#............#
-#........B..X.......X.B..........#
-#..P.I......#..B.I..#............#
-#...........#.......#..G.........#
-#.E..H......####X####............#
-#......M..T......................#
-#.V......G.......................#
-#.......................######...#
-#.....................H..........#
-#..............................V.#
-#..........................G.....#
-#.......D.................V...I..#
-#................................#
-#................................#
-##################################"
+layout = "###############
+#P............#
+#.............#
+#.............#
+#.............#
+#.............#
+#.............#
+#.............#
+#.............#
+#.............#
+#.............#
+#.............#
+#.............#
+#.............#
+###############"
 item_texture = ExtResource("item")
-button_links = Array[Dictionary]([{
-"button": Vector2i(9, 5),
-"door": Vector2i(12, 4)
+button_links = Array[Dictionary]([])
+vent_links = Array[Dictionary]([])
+npc_type = "card_artist"
+wall_decor = Array[Dictionary]([{
+"cell": Vector2i(0, 0),
+"texture": ExtResource("circus_wall")
 }, {
-"button": Vector2i(9, 5),
-"door": Vector2i(16, 8)
+"cell": Vector2i(5, 0),
+"texture": ExtResource("clown_wall")
 }, {
-"button": Vector2i(15, 6),
-"door": Vector2i(20, 5)
+"cell": Vector2i(2, 4),
+"span": 5,
+"texture": ExtResource("circus_wall")
 }, {
-"button": Vector2i(22, 5),
-"door": Vector2i(20, 5)
-}])
-plate_links = Array[Dictionary]([{ "plate": Vector2i(10, 9), "door": Vector2i(16, 8) }])
-vent_links_configured = true
-vent_links = Array[Dictionary]([{
-"first": Vector2i(6, 3),
-"second": Vector2i(26, 15)
+"cell": Vector2i(2, 6),
+"span": 4,
+"texture": ExtResource("clown_wall")
 }, {
-"first": Vector2i(17, 4),
-"second": Vector2i(28, 3)
+"cell": Vector2i(2, 8),
+"span": 3,
+"texture": ExtResource("circus_wall")
 }, {
-"first": Vector2i(2, 10),
-"second": Vector2i(31, 13)
-}])
-goblin_routes = Array[Dictionary]([{
-"points": [Vector2i(6, 10), Vector2i(9, 10)],
-"start": Vector2i(9, 10)
+"cell": Vector2i(2, 10),
+"span": 2,
+"texture": ExtResource("clown_wall")
 }, {
-"points": [Vector2i(26, 7), Vector2i(26, 5), Vector2i(23, 5)],
-"start": Vector2i(23, 7)
+"cell": Vector2i(2, 12),
+"span": 1,
+"texture": ExtResource("circus_wall")
 }, {
-"points": [Vector2i(30, 14), Vector2i(30, 12), Vector2i(27, 12)],
-"start": Vector2i(27, 14)
+"cell": Vector2i(2, 14),
+"left": ExtResource("pink_left"),
+"middle": ExtResource("pink_mid"),
+"right": ExtResource("pink_right"),
+"span": 5
+}, {
+"cell": Vector2i(2, 16),
+"left": ExtResource("pink_left"),
+"middle": ExtResource("pink_mid"),
+"right": ExtResource("pink_right"),
+"span": 4
+}, {
+"cell": Vector2i(2, 18),
+"left": ExtResource("pink_left"),
+"middle": ExtResource("pink_mid"),
+"right": ExtResource("pink_right"),
+"span": 3
+}, {
+"cell": Vector2i(2, 20),
+"left": ExtResource("pink_left"),
+"middle": ExtResource("pink_mid"),
+"right": ExtResource("pink_right"),
+"span": 2
+}, {
+"cell": Vector2i(2, 22),
+"left": ExtResource("pink_left"),
+"middle": ExtResource("pink_mid"),
+"right": ExtResource("pink_right"),
+"span": 1
+}, {
+"cell": Vector2i(2, 24),
+"left": ExtResource("green_left"),
+"middle": ExtResource("green_mid"),
+"right": ExtResource("green_right"),
+"span": 5
+}, {
+"cell": Vector2i(2, 26),
+"left": ExtResource("green_left"),
+"middle": ExtResource("green_mid"),
+"right": ExtResource("green_right"),
+"span": 4
+}, {
+"cell": Vector2i(2, 28),
+"left": ExtResource("green_left"),
+"middle": ExtResource("green_mid"),
+"right": ExtResource("green_right"),
+"span": 3
+}, {
+"cell": Vector2i(2, 30),
+"left": ExtResource("green_left"),
+"middle": ExtResource("green_mid"),
+"right": ExtResource("green_right"),
+"span": 2
+}, {
+"cell": Vector2i(2, 32),
+"left": ExtResource("green_left"),
+"middle": ExtResource("green_mid"),
+"right": ExtResource("green_right"),
+"span": 1
+}, {
+"cell": Vector2i(2, 37),
+"span": 5,
+"texture": ExtResource("circus_wall")
+}, {
+"cell": Vector2i(7, 37),
+"span": 2,
+"texture": ExtResource("clown_wall")
+}, {
+"cell": Vector2i(5, 42),
+"left": ExtResource("green_left"),
+"middle": ExtResource("green_mid"),
+"right": ExtResource("green_right"),
+"span": 4
+}, {
+"cell": Vector2i(2, 47),
+"left": ExtResource("pink_left"),
+"middle": ExtResource("pink_mid"),
+"right": ExtResource("pink_right"),
+"span": 7
 }])

@@ -1,0 +1,26 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
+[ext_resource type="Script" path="res://gameplay/chamber_level.gd" id="level"]
+
+[node name="Doll2" instance=ExtResource("base")]
+script = ExtResource("level")
+objective_text = "Shift + направление — рывок."
+guide_lines = PackedStringArray("Тот, в проходе, дежурит. Ему скучно, и он пялится на всё, что шевелится.", "Ты же умеешь шмыгать, как крыса? Вот и шмыгни. Один раз — потом отдышишься.", "Только не вздумай лезть ему под ноги. Через гоблина ещё никто не прошёл.")
+guide_emotions = PackedInt32Array(3, 1, 0)
+
+[node name="Board" parent="." index="0"]
+layout = "##############
+######G#######
+######.#######
+######.#######
+#.NP........E#
+##############"
+button_links = Array[Dictionary]([])
+vent_links = Array[Dictionary]([])
+vent_links_configured = true
+npc_type = "doll"
+goblin_routes = Array[Dictionary]([{
+"points": [Vector2i(6, 1)],
+"start": Vector2i(6, 1)
+}])

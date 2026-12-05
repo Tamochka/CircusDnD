@@ -2,6 +2,8 @@ class_name AiDialogueContract
 extends RefCounted
 
 const VERSION := 1
+## Самая длинная реплика, которая влезает в окно диалога.
+const MAX_LINE_CHARS := 160
 
 static func build_task(
 	task_id: String,
@@ -43,10 +45,10 @@ static func normalize_response(raw: Variant) -> Dictionary:
 		var text := str(entry.text).strip_edges()
 		if text.is_empty():
 			return {"valid": false, "errors": ["line_is_empty"]}
-		lines.append({
-			"text": text,
-			"emotion": int(entry.get("emotion", 0)),
-		})
+		var line := {"text": text, "emotion": int(entry.get("emotion", 0))}
+		if entry.has("n"):
+			line["n"] = int(entry.n)
+		lines.append(line)
 
 	if lines.is_empty():
 		return {"valid": false, "errors": ["lines_is_empty"]}
@@ -66,6 +68,34 @@ static func validate_response(raw: Variant, task: Dictionary) -> Dictionary:
 		all_text += "\n" + str(line.text).to_lower()
 
 	var errors: Array[String] = []
+	var expected := int(task.get("line_count", 0))
+	if expected > 0 and normalized.lines.size() != expected:
+		errors.append("line_count:%d!=%d" % [normalized.lines.size(), expected])
+	# Нумерация: реплика i должна заменять реплику черновика i (ловим перестановки).
+	if expected > 0:
+		for i in normalized.lines.size():
+			var number := int(normalized.lines[i].get("n", i + 1))
+			if number != i + 1:
+				errors.append("line_order")
+				break
+	# Переписать, а не скопировать: больше половины реплик дословно — брак.
+	var draft: Array = task.get("context", {}).get("draft", []) if task.get("context", {}) is Dictionary else []
+	if expected > 0 and draft.size() == normalized.lines.size():
+		var same := 0
+		for i in draft.size():
+			if str(draft[i].get("text", "")).strip_edges() == str(normalized.lines[i].text):
+				same += 1
+		if same * 2 > draft.size():
+			errors.append("copied_draft")
+	var max_chars := int(task.get("max_line_chars", MAX_LINE_CHARS))
+	for line in normalized.lines:
+		if str(line.text).length() > max_chars:
+			errors.append("line_too_long")
+			break
+	for term in task.get("forbidden_terms", []):
+		var banned := str(term).strip_edges().to_lower()
+		if not banned.is_empty() and all_text.contains(banned):
+			errors.append("forbidden_term:%s" % term)
 	for term in task.get("required_terms", []):
 		var required := str(term).strip_edges().to_lower()
 		if not required.is_empty() and not all_text.contains(required):

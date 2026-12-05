@@ -1,0 +1,86 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
+[ext_resource type="Script" path="res://gameplay/chamber_level.gd" id="level"]
+
+[node name="Beppi4" unique_id=401358505 instance=ExtResource("base")]
+script = ExtResource("level")
+item_name = ""
+search_hint = ""
+reminder = PackedStringArray()
+acceptance = PackedStringArray()
+reminder_emotions = PackedInt32Array()
+acceptance_emotions = PackedInt32Array()
+item_in_cabinet = false
+guide_lines = PackedStringArray("Кнопки помнят.", "Двери — нет.")
+guide_emotions = PackedInt32Array(0, 0)
+objective_text = "Кнопки помнят, какие двери открыли."
+
+[node name="Board" parent="." index="0" unique_id=856785371]
+layout = "##########################################
+##########################################
+#####.....1...###########B######L#########
+#####.#...##.##########.M...####..L#######
+###..##...##..#########M.....1....########
+###..#.PN####...M######.....###L..########
+###M....#####....#######....####.M########
+###.....#####...............####.....#####
+###....M#####.Z..#######....#####..Z.#####
+######.######....#######.########......###
+######.#################1#############.###
+######.#################.#############1###
+######.#################.########.G..#.O##
+##.......M####G..#######....#####....#.###
+##....#...####.....#####....#####.......##
+##....#....###.###...........####.......##
+##.....###.###..##.#####.....M###...Z...##
+##########.........######......1........##
+############......M######.########...M.###
+############..#...#######.#######...M..###
+#########################.#######1###B####
+#########################.#######.########
+#########################.....###.M..#####
+#######################......####.E..#####
+###############.#######.M.....##.....#####
+######M............####......G######.#####
+######....#####............#####.....#####
+######....#####....M####..#######.########
+######....#######...#####.#######.########
+######I.B################....1....########
+##############################L###########
+##########################################"
+button_links = Array[Dictionary]([{
+"button": Vector2i(37, 20),
+"door": Vector2i(29, 29)
+}, {
+"button": Vector2i(37, 20),
+"door": Vector2i(10, 2)
+}, {
+"button": Vector2i(25, 2),
+"door": Vector2i(29, 4)
+}, {
+"button": Vector2i(25, 2),
+"door": Vector2i(38, 11)
+}, {
+"button": Vector2i(8, 29),
+"door": Vector2i(38, 11)
+}, {
+"button": Vector2i(8, 29),
+"door": Vector2i(24, 10)
+}])
+vent_links = Array[Dictionary]([])
+goblin_routes = Array[Dictionary]([{
+"points": [Vector2i(14, 13)],
+"start": Vector2i(14, 13)
+}, {
+"points": [Vector2i(29, 25), Vector2i(25, 21), Vector2i(18, 26)],
+"start": Vector2i(29, 25)
+}])
+npc_type = "beppi"
+sequence_links = Array[Dictionary]([{
+"door": Vector2i(31, 17),
+"levers": Array[Vector2i]([Vector2i(34, 3), Vector2i(32, 2), Vector2i(31, 5)])
+}, {
+"door": Vector2i(33, 20),
+"levers": Array[Vector2i]([Vector2i(34, 3), Vector2i(32, 2), Vector2i(31, 5)])
+}])
