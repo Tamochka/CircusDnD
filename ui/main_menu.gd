@@ -43,6 +43,7 @@ const ACTIONS := [
 
 func _ready() -> void:
 	KeyBindings.refresh()
+	Sound.play_menu()
 	resized.connect(_fit_front)
 	_fit_front()
 	_show_main()
@@ -490,18 +491,8 @@ func _maps_paper_style() -> StyleBoxFlat:
 
 func _show_options() -> void:
 	var shell := _make_shell("НАСТРОЙКИ")
-	var music := Label.new()
-	music.text = "Музыка — скоро"
-	music.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	music.add_theme_font_size_override("font_size", 24)
-	music.add_theme_color_override("font_color", INK_MUTED)
-	shell.add_child(music)
-	var sounds := Label.new()
-	sounds.text = "Звуки — скоро"
-	sounds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sounds.add_theme_font_size_override("font_size", 24)
-	sounds.add_theme_color_override("font_color", INK_MUTED)
-	shell.add_child(sounds)
+	var music := _add_volume_slider(shell, "Музыка", Sound.MUSIC_BUS)
+	_add_volume_slider(shell, "Звуки", Sound.SFX_BUS)
 	var speed := _button(_speed_label(), _toggle_fast_mode)
 	shell.add_child(speed)
 	var speed_hint := Label.new()
@@ -513,7 +504,55 @@ func _show_options() -> void:
 	var rebind := _button("Управление", _show_keybinds)
 	shell.add_child(rebind)
 	shell.add_child(_button("Назад", _show_main))
-	speed.grab_focus()
+	music.grab_focus()
+
+
+func _add_volume_slider(shell: VBoxContainer, title: String, bus: StringName) -> HSlider:
+	var row := HBoxContainer.new()
+	row.custom_minimum_size.x = minf(620.0, shell.size.x)
+	row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	row.add_theme_constant_override("separation", 16)
+	shell.add_child(row)
+
+	var label := Label.new()
+	label.text = title
+	label.custom_minimum_size.x = 112
+	label.add_theme_font_size_override("font_size", 24)
+	label.add_theme_color_override("font_color", INK)
+	row.add_child(label)
+
+	var slider := HSlider.new()
+	slider.name = bus
+	slider.accessibility_name = title
+	slider.custom_minimum_size.y = 32
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.max_value = 100.0
+	slider.step = 1.0
+	slider.value = Sound.volume_percent(bus)
+	var track := StyleBoxFlat.new()
+	track.bg_color = INK_MUTED
+	track.set_content_margin_all(3)
+	track.set_corner_radius_all(3)
+	var fill := track.duplicate() as StyleBoxFlat
+	fill.bg_color = Color("451c1c")
+	var highlight := fill.duplicate() as StyleBoxFlat
+	highlight.bg_color = Color("b32121")
+	slider.add_theme_stylebox_override("slider", track)
+	slider.add_theme_stylebox_override("grabber_area", fill)
+	slider.add_theme_stylebox_override("grabber_area_highlight", highlight)
+	row.add_child(slider)
+
+	var value_label := Label.new()
+	value_label.custom_minimum_size.x = 68
+	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	value_label.add_theme_font_size_override("font_size", 22)
+	value_label.add_theme_color_override("font_color", INK)
+	value_label.text = "%d%%" % int(slider.value)
+	row.add_child(value_label)
+	var update := func(value: float) -> void: value_label.text = "%d%%" % int(value)
+	slider.value_changed.connect(update)
+	slider.value_changed.connect(Sound.set_volume_percent.bind(bus))
+	return slider
 
 
 func _speed_label() -> String:

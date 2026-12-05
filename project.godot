@@ -26,6 +26,7 @@ window/stretch/aspect="expand"
 [autoload]
 
 InputBindings="*res://gameplay/input_bindings.gd"
+Sound="*res://gameplay/sound.gd"
 
 [physics]
 

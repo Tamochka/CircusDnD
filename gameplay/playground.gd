@@ -38,10 +38,15 @@ var _hideout_exit_direction := Vector2i.ZERO
 var npcs: Array[DialogueNPC] = []
 
 
+var _step_sound_cell := Vector2i.ZERO
+
+
 func _ready() -> void:
 	KeyBindings.refresh()
+	Sound.play_for_scene(scene_file_path)
 	_random.randomize()
 	player.place_at(board.player_start)
+	_step_sound_cell = player.cell
 	goblins.assign($Goblins.get_children())
 	while goblins.size() < board.goblin_starts.size():
 		var added: GridGoblin
@@ -488,6 +493,8 @@ func _enter_hideout(hideout: GridHideout) -> void:
 	active_hideout = hideout
 	hideout.set_occupied(true)
 	player.move_to(hideout.cell)
+	_step_sound_cell = hideout.cell
+	Sound.play_closet()
 	player.hide()
 	_advance_turn(false)
 
@@ -511,6 +518,8 @@ func _exit_hideout() -> void:
 	active_hideout.set_occupied(false)
 	active_hideout = null
 	player.move_to(_hideout_exit)
+	_step_sound_cell = _hideout_exit
+	Sound.play_closet()
 	_collect_item_on_entry(_hideout_exit)
 	_enter_mire(_hideout_exit)
 	player.show()
@@ -550,6 +559,9 @@ func _refresh_pressure_doors() -> void:
 
 
 func _advance_turn(player_moved := true) -> void:
+	if player_moved and player.cell != _step_sound_cell:
+		Sound.play_step()
+	_step_sound_cell = player.cell
 	var dragon_spawned := _try_spawn_dragon()
 	_refresh_pressure_doors()
 	turns += 1
@@ -603,6 +615,7 @@ func _try_spawn_dragon() -> bool:
 	dragon.set_route(board.dragon_route)
 	dragon.place_at(origin, board)
 	_dragon_spawn_pending = false
+	Sound.play_dragon()
 	return true
 
 
