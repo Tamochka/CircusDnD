@@ -1,5 +1,7 @@
 extends "res://gameplay/playground.gd"
 
+const VolumeSettings = preload("res://ui/volume_settings.gd")
+
 @export var item_name := ""
 @export var search_hint := ""
 @export var reminder: PackedStringArray
@@ -38,8 +40,14 @@ func _ready() -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	if _pause_layer != null:
+		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
+			_close_pause()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE and not dialogue.visible:
-		get_tree().change_scene_to_file("res://ui/main_menu.tscn")
+		_open_pause()
+		get_viewport().set_input_as_handled()
 		return
 	super(event)
 
@@ -112,3 +120,95 @@ func _show_objective(prefix := "") -> void:
 	else:
 		goal = "%s ждёт у старта. Нажми %s рядом с персонажем." % [npc.display_name, OS.get_keycode_string(KeyBindings.key_for("interact"))]
 	objective.text = prefix + goal
+
+
+var _pause_layer: CanvasLayer
+var _pause_box: VBoxContainer
+
+
+func _open_pause() -> void:
+	_pause_layer = CanvasLayer.new()
+	_pause_layer.layer = 30
+	add_child(_pause_layer)
+	var shade := ColorRect.new()
+	shade.color = Color(0.04, 0.01, 0.03, 0.72)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause_layer.add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pause_layer.add_child(center)
+	var panel := PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("2a1216f0")
+	style.border_color = Color("c9a45c")
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(10)
+	style.set_content_margin_all(28)
+	panel.add_theme_stylebox_override("panel", style)
+	center.add_child(panel)
+	_pause_box = VBoxContainer.new()
+	_pause_box.custom_minimum_size = Vector2(460, 0)
+	_pause_box.add_theme_constant_override("separation", 12)
+	panel.add_child(_pause_box)
+	_show_pause_main()
+
+
+func _close_pause() -> void:
+	if _pause_layer != null:
+		_pause_layer.queue_free()
+		_pause_layer = null
+
+
+func _pause_clear(title: String) -> void:
+	for child in _pause_box.get_children():
+		child.queue_free()
+	var label := Label.new()
+	label.text = title
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 30)
+	label.add_theme_color_override("font_color", Color("f3d79a"))
+	_pause_box.add_child(label)
+
+
+func _pause_button(text: String, callback: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(0, 46)
+	button.add_theme_font_size_override("font_size", 22)
+	button.pressed.connect(callback)
+	_pause_box.add_child(button)
+	return button
+
+
+func _pause_text(text: String) -> void:
+	var label := Label.new()
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 20)
+	label.add_theme_color_override("font_color", Color("f4dfbd"))
+	_pause_box.add_child(label)
+
+
+func _show_pause_main() -> void:
+	_pause_clear("ПАУЗА")
+	_pause_button("Продолжить", _close_pause).grab_focus.call_deferred()
+	_pause_button("Настройки", _show_pause_settings)
+	_pause_button("Подсказка", _show_pause_hint)
+	_pause_button("Меню", func(): get_tree().change_scene_to_file("res://ui/main_menu.tscn"))
+
+
+func _show_pause_hint() -> void:
+	_pause_clear("ПОДСКАЗКА")
+	_show_objective()
+	_pause_text(objective.text if not objective.text.is_empty() else "Найди выход.")
+	_pause_button("Назад", _show_pause_main).grab_focus.call_deferred()
+
+
+func _show_pause_settings() -> void:
+	_pause_clear("НАСТРОЙКИ")
+	VolumeSettings.add_sliders(_pause_box, Color("f4dfbd"), Color("a17e69"), _pause_box.custom_minimum_size.x)
+	_pause_button("Анимация: %s" % ("быстрая" if KeyBindings.fast_mode else "плавная"), func():
+		KeyBindings.toggle_fast_mode()
+		_show_pause_settings.call_deferred()).grab_focus.call_deferred()
+	_pause_button("Назад", _show_pause_main)
