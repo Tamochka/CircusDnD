@@ -1,6 +1,8 @@
 class_name GridBoard
 extends Node2D
 
+const ExitArt = preload("res://gameplay/exit_art.gd")
+
 const DoorArt = preload("res://gameplay/door_art.gd")
 const WALL_AUTOTILE := preload("res://assets/world/wall_autotile.png")
 const TILE_SIZE := 32
@@ -675,9 +677,7 @@ func _draw() -> void:
 				draw_rect(tile, Color("#3a292d"))
 				draw_texture_rect_region(WALL_AUTOTILE, tile, _wall_region(cell))
 			if cell == exit_cell:
-				draw_rect(tile.grow(-3), Color("#f0e4dc") if exit_open else Color("#763148"))
-				draw_rect(tile.grow(-3), Color("#e5c7c7"), false, 2)
-				draw_string(ThemeDB.fallback_font, tile.position + Vector2(0, 19), "ВЫХОД", HORIZONTAL_ALIGNMENT_CENTER, TILE_SIZE, 8, Color("#39242c") if exit_open else Color.WHITE)
+				ExitArt.draw(self, tile, exit_open)
 			elif cell == player_start and exit_cell != Vector2i(-1, -1):
 				draw_rect(tile.grow(-3), Color("#84727b"), false)
 				draw_string(ThemeDB.fallback_font, tile.position + Vector2(0, 19), "СТАРТ", HORIZONTAL_ALIGNMENT_CENTER, TILE_SIZE, 8, Color("#b6a2aa"))

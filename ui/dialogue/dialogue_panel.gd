@@ -8,6 +8,7 @@ signal closed
 var _lines: Array[Dictionary] = []
 var _line_index := 0
 var _portrait_crop: Rect2
+static var _used_rect_cache: Dictionary = {}
 var _default_portrait: Texture2D
 var _shadow_portrait_texture: Texture2D
 var _entrance_reveal_pending := false
@@ -185,6 +186,23 @@ func _show_line() -> void:
 	_fit_portrait()
 
 
+static func _used_rect(texture: Texture2D) -> Rect2:
+	var key := texture.resource_path if not texture.resource_path.is_empty() else str(texture.get_instance_id())
+	if _used_rect_cache.has(key):
+		return _used_rect_cache[key]
+	var result := Rect2(0, 0, 1, 1)
+	var image := texture.get_image()
+	if image != null and not image.is_empty():
+		if image.is_compressed():
+			image.decompress()
+		var used := image.get_used_rect()
+		var size := Vector2(image.get_size())
+		if used.has_area():
+			result = Rect2(Vector2(used.position) / size, Vector2(used.size) / size)
+	_used_rect_cache[key] = result
+	return result
+
+
 func _fit_portrait() -> void:
 	if _portrait.texture == null:
 		return
@@ -202,16 +220,20 @@ func _fit_sprite(sprite: Sprite2D) -> void:
 		source_size.x * cosine + source_size.y * sine,
 		source_size.x * sine + source_size.y * cosine
 	)
-	var crop_size := rotated_size * _portrait_crop.size
+	# The authored crop is relative to the visible (non-transparent) part of the
+	# art, so padded 1920x1080 canvases and tight busts end up the same size.
+	var trim := _used_rect(sprite.texture) if is_zero_approx(angle) else Rect2(0, 0, 1, 1)
+	var crop := Rect2(trim.position + _portrait_crop.position * trim.size, _portrait_crop.size * trim.size)
+	var crop_size := rotated_size * crop.size
 	var fit := _portrait_frame.size / crop_size
 	var portrait_scale := minf(fit.x, fit.y)
 	var visible_size := crop_size * portrait_scale
 	if sprite == _portrait:
 		_portrait_clip.size = visible_size
-		_portrait_clip.position = (_portrait_frame.size - visible_size) * 0.5
-	if sprite == _portrait:
-		sprite.position = (rotated_size * (Vector2(0.5, 0.5) - _portrait_crop.position)) * portrait_scale
+		# Centered horizontally, standing on the dialogue box.
+		_portrait_clip.position = Vector2((_portrait_frame.size.x - visible_size.x) * 0.5, _portrait_frame.size.y - visible_size.y)
+		sprite.position = (rotated_size * (Vector2(0.5, 0.5) - crop.position)) * portrait_scale
 	else:
 		sprite.position = (_portrait_clip.size - visible_size) * 0.5
-		sprite.position += (rotated_size * (Vector2(0.5, 0.5) - _portrait_crop.position)) * portrait_scale
+		sprite.position += (rotated_size * (Vector2(0.5, 0.5) - crop.position)) * portrait_scale
 	sprite.scale = Vector2.ONE * portrait_scale

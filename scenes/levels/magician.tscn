@@ -4,6 +4,8 @@
 [ext_resource type="Texture2D" uid="uid://cnb46hef4i1rh" path="res://assets/items/ace_of_spades.png" id="item"]
 [ext_resource type="Script" uid="uid://165go6atdwuk" path="res://gameplay/chamber_level.gd" id="level"]
 
+[ext_resource type="Texture2D" path="res://assets/characters/magician/portrait_smirk.png" id="magician_portrait"]
+
 [node name="Magician" unique_id=5159057 instance=ExtResource("base")]
 script = ExtResource("level")
 item_name = "пиковый туз"
@@ -57,5 +59,8 @@ goblin_routes = Array[Dictionary]([{
 
 [node name="CardArtist" parent="." index="2" unique_id=805727202]
 speaker_id = "magician"
+portrait = ExtResource("magician_portrait")
+portrait_crop = Rect2(0, 0, 1, 1)
+portrait_rotation_degrees = 0.0
 display_name = "Фокусница"
 lines = PackedStringArray("Не подходи ближе. Я не подаю руки без приглашения. Даже ассистентам.", "В колоде не хватает пикового туза. Он лежит в моей гримёрке, за ширмой. Двери там нет — но это не значит, что туда нельзя попасть.", "Найди люк в дальней части комнаты. За ним — верхний зал, а дальше другой люк ведёт в правую галерею. Обратную дорогу запомни сам.")
