@@ -2,10 +2,19 @@ class_name GridBoard
 extends Node2D
 
 const DoorArt = preload("res://gameplay/door_art.gd")
+const ExitArt = preload("res://gameplay/exit_art.gd")
 const WALL_AUTOTILE := preload("res://assets/world/wall_autotile.png")
 const TILE_SIZE := 32
 const WORLD_ATLAS := preload("res://assets/world/common_atlas.png")
-const FLOOR_TILE := preload("res://assets/world/floor_checker_2x2.png")
+const FLOOR_TILE := preload("res://assets/world/floor_wood_0.png")
+## Wooden parquet variants (art_sources/floor/gen_floor.py), picked per cell so
+## the floor doesn't read as one repeated stamp.
+const FLOOR_TILES: Array[Texture2D] = [
+	preload("res://assets/world/floor_wood_0.png"),
+	preload("res://assets/world/floor_wood_1.png"),
+	preload("res://assets/world/floor_wood_2.png"),
+	preload("res://assets/world/floor_wood_3.png"),
+]
 const ATLAS_CELL := 256
 const DIRECTIONS: Array[Vector2i] = [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 const VENT_COLOR := Color("#66c6d6")
@@ -46,6 +55,15 @@ const WALL_MASK_CELLS := {
 @export var events: Array[Dictionary] = []
 @export var logic_scripts: Array[Dictionary] = []
 @export var npc_type := ""
+## Текстуры стен, по ряду клеток вправо от "cell":
+## панорама {"texture", "cell", "span"?} или модульная {"left", "middle", "right", "cell", "span"}.
+@export var wall_decor: Array[Dictionary] = []
+## Floor blocks of a given wood: {"rect": Rect2i(x, y, w, h), "style": "oak"}.
+## Styles are folders of assets/world/floors/<style>_0..3.png
+## (warm, oak, ash, cherry, walnut, wenge). Later entries win on overlap.
+@export var floor_zones: Array[Dictionary] = []
+
+static var _floor_sets: Dictionary = {}
 
 var bounds: Rect2i
 var player_start: Vector2i
@@ -68,6 +86,34 @@ var mire: Array[Vector2i] = []
 var torn_mire: Array[Vector2i] = []
 var vents: Array[Vector2i] = []
 var items: Array[Vector2i] = []
+## Секретные рычаги кампании (символ L). Твёрдые, дёргаются действием.
+var levers: Array[Vector2i] = []
+var pulled_levers: Array[Vector2i] = []
+## Гнёзда под вентиль (O): глухие клетки, в которые вкручивают найденный вентиль.
+var sockets: Array[Vector2i] = []
+var fitted_sockets: Array[Vector2i] = []
+## Ящики (C): толкаются, загораживают обзор, жмут плиты, засыпают ямы.
+var crates: Array[Vector2i] = []
+## Люки (Z): по ним проходят один раз, потом они проваливаются в яму.
+var trapdoors: Array[Vector2i] = []
+var pits: Array[Vector2i] = []
+## Ямы, засыпанные ящиком: по ним снова ходят.
+var filled_pits: Array[Vector2i] = []
+## Ящики в полёте (анимация): их клетка пока не рисуется.
+var _animating := {}
+## Рычаги, дёрнутые в верном порядке, см. sequence_links.
+var lit_buttons: Array[Vector2i] = []
+## Ход для дверей-метрономов (выставляет уровень).
+var metronome_turn := 0
+## Дверь-метроном: {"door": Vector2i, "period": 3, "offset": 0} — открыта
+## period ходов, закрыта period ходов.
+@export var metronome_links: Array[Dictionary] = []
+## Рычаги по порядку: {"levers": [Vector2i, ...], "door": Vector2i}. Ошибка — все
+## рычаги возвращаются назад.
+@export var sequence_links: Array[Dictionary] = []
+## Вентиль → дверь: {"socket": Vector2i, "door": Vector2i}. Вставил вентиль
+## в гнездо O и прокрутил — дверь открылась. Гнёзда без связи открывают выход.
+@export var socket_links: Array[Dictionary] = []
 var dragon_start := Vector2i(-1, -1)
 var door_styles: Dictionary[Vector2i, String] = {}
 var open_doors: Array[Vector2i] = []
@@ -142,6 +188,21 @@ func _ready() -> void:
 				"B":
 					buttons.append(cell)
 					_paths.set_point_solid(cell)
+				"L":
+					# Рычаг, подключённый к порталу, работает как переключатель.
+					if portal_switch_links.any(func(link): return link.get("switch") == cell):
+						switch_cells.append(cell)
+					else:
+						levers.append(cell)
+					_paths.set_point_solid(cell)
+				"O":
+					sockets.append(cell)
+					_paths.set_point_solid(cell)
+				"C":
+					crates.append(cell)
+					_paths.set_point_solid(cell)
+				"Z":
+					trapdoors.append(cell)
 				"T":
 					plates.append(cell)
 				"M":
@@ -160,8 +221,10 @@ func _ready() -> void:
 		for x in range(bounds.size.x):
 			var index := y * bounds.size.x + x
 			var tile := _rows[y][x]
-			if tile == "#" or tile == "H" or tile == "S" or tile == "N" or tile == "B":
+			if tile == "#" or tile == "H" or tile == "S" or tile == "N" or tile == "B" or tile == "L" or tile == "O":
 				_blocked_static[index] = 1
+			elif tile == "C":
+				_blocked_dynamic[index] = 1
 			elif DoorArt.is_door(tile):
 				_blocked_dynamic[index] = 1
 	for error in validate_configuration():
@@ -220,9 +283,10 @@ func validate_configuration() -> PackedStringArray:
 		var start := _vector_field(route, "start")
 		if start not in goblin_starts:
 			errors.append("goblin_routes[%d] has no matching goblin start." % index)
-		for point in route.get("points", []):
-			if not point is Vector2i or not bounds.has_point(point) or is_wall(point):
-				errors.append("goblin_routes[%d] contains an invalid waypoint." % index)
+		for key in ["points", "return_points"]:
+			for point in route.get(key, []):
+				if not point is Vector2i or not bounds.has_point(point) or is_wall(point):
+					errors.append("goblin_routes[%d] contains an invalid waypoint." % index)
 	if dragon_spawn_chance < 0.0 or dragon_spawn_chance > 1.0:
 		errors.append("dragon_spawn_chance must be between 0 and 1.")
 	if not dragon_route.is_empty() and dragon_start == Vector2i(-1, -1) and dragon_spawn_point == Vector2i(-1, -1):
@@ -289,7 +353,7 @@ static func center_of(cell: Vector2i) -> Vector2:
 
 
 func is_wall(cell: Vector2i) -> bool:
-	return not bounds.has_point(cell) or _rows[cell.y][cell.x] == "#" or (cell in doors and cell not in open_doors)
+	return not bounds.has_point(cell) or _rows[cell.y][cell.x] == "#" or (cell in doors and cell not in open_doors) or cell in crates
 
 
 func is_walkable(cell: Vector2i) -> bool:
@@ -383,6 +447,15 @@ func _clear_button_press() -> void:
 	_button_press_cell = Vector2i(-1, -1)
 	_button_press_progress = 0.0
 	queue_redraw()
+
+
+## Возвращает true, если рычаг дёрнули впервые.
+func pull_lever(cell: Vector2i) -> bool:
+	if cell not in levers or cell in pulled_levers:
+		return false
+	pulled_levers.append(cell)
+	queue_redraw()
+	return true
 
 
 func mark_mire_torn(cell: Vector2i) -> void:
@@ -664,41 +737,412 @@ func _is_wall(cell: Vector2i) -> bool:
 	return bounds.has_point(cell) and _rows[cell.y][cell.x] == "#"
 
 
+func _floor_set_for(cell: Vector2i) -> Array:
+	for index in range(floor_zones.size() - 1, -1, -1):
+		var zone: Dictionary = floor_zones[index]
+		var rect: Rect2i = zone.get("rect", Rect2i())
+		if rect.has_point(cell):
+			return _floor_set(str(zone.get("style", "")))
+	return FLOOR_TILES
+
+
+static func _floor_set(style: String) -> Array:
+	if _floor_sets.has(style):
+		return _floor_sets[style]
+	var textures: Array = []
+	for i in 4:
+		var path := "res://assets/world/floors/%s_%d.png" % [style, i]
+		if ResourceLoader.exists(path):
+			textures.append(load(path))
+	if textures.is_empty():
+		push_warning("GridBoard: unknown floor style '%s'" % style)
+		textures = FLOOR_TILES.duplicate()
+	_floor_sets[style] = textures
+	return textures
+
+
+## Поле рисуется кусками CHUNK×CHUNK клеток: один огромный CanvasItem на карте 80×80
+## перерисовывался целиком каждый кадр (~18 FPS), куски вне экрана движок отсекает.
+const CHUNK := 16
+var _chunks: Array[Node2D] = []
+var _decor_layer: Node2D
+
+
 func _draw() -> void:
-	for y in range(bounds.size.y):
-		for x in range(bounds.size.x):
+	_ensure_chunks()
+	for chunk in _chunks:
+		chunk.queue_redraw()
+	_decor_layer.queue_redraw()
+
+
+func _ensure_chunks() -> void:
+	var wanted := ceili(bounds.size.x / float(CHUNK)) * ceili(bounds.size.y / float(CHUNK))
+	if _chunks.size() == wanted and _decor_layer != null:
+		return
+	for chunk in _chunks:
+		chunk.queue_free()
+	_chunks.clear()
+	for cy in range(0, bounds.size.y, CHUNK):
+		for cx in range(0, bounds.size.x, CHUNK):
+			var area := Rect2i(cx, cy, mini(CHUNK, bounds.size.x - cx), mini(CHUNK, bounds.size.y - cy))
+			var chunk := _BoardLayer.new()
+			chunk.draw_callback = _draw_tiles.bind(area)
+			chunk.show_behind_parent = true
+			add_child(chunk)
+			move_child(chunk, 0)
+			_chunks.append(chunk)
+	if _decor_layer == null:
+		_decor_layer = _BoardLayer.new()
+		_decor_layer.draw_callback = _draw_decor
+		_decor_layer.show_behind_parent = true
+		add_child(_decor_layer)
+	move_child(_decor_layer, _chunks.size())
+
+
+class _BoardLayer extends Node2D:
+	var draw_callback: Callable
+
+	func _draw() -> void:
+		draw_callback.call(self)
+
+
+func _draw_tiles(canvas: CanvasItem, area: Rect2i) -> void:
+	for y in range(area.position.y, area.end.y):
+		for x in range(area.position.x, area.end.x):
 			var tile := Rect2(Vector2(x, y) * TILE_SIZE, Vector2.ONE * TILE_SIZE)
 			var cell := Vector2i(x, y)
-			# Fit the supplied 2x2 pattern inside every walkable cell.
-			draw_texture_rect(FLOOR_TILE, tile, false)
+			var floor_set := _floor_set_for(cell)
+			canvas.draw_texture_rect(floor_set[absi(x * 7 + y * 13 + x * y) % floor_set.size()], tile, false)
 			if _rows[y][x] == "#":
-				draw_rect(tile, Color("#3a292d"))
-				draw_texture_rect_region(WALL_AUTOTILE, tile, _wall_region(cell))
-			if cell == exit_cell:
-				draw_rect(tile.grow(-3), Color("#f0e4dc") if exit_open else Color("#763148"))
-				draw_rect(tile.grow(-3), Color("#e5c7c7"), false, 2)
-				draw_string(ThemeDB.fallback_font, tile.position + Vector2(0, 19), "ВЫХОД", HORIZONTAL_ALIGNMENT_CENTER, TILE_SIZE, 8, Color("#39242c") if exit_open else Color.WHITE)
-			elif cell == player_start and exit_cell != Vector2i(-1, -1):
-				draw_rect(tile.grow(-3), Color("#84727b"), false)
-				draw_string(ThemeDB.fallback_font, tile.position + Vector2(0, 19), "СТАРТ", HORIZONTAL_ALIGNMENT_CENTER, TILE_SIZE, 8, Color("#b6a2aa"))
+				_draw_wall_cell(canvas, cell, tile)
+			if cell in crates and not _animating.has(cell):
+				pass  # под ящиком ничего не видно — сам ящик рисуется ниже
+			elif cell == exit_cell:
+				ExitArt.draw(canvas, tile, exit_open)
 			elif cell in doors:
 				var is_open := cell in open_doors
 				var textures := DoorArt.OPEN if is_open else DoorArt.CLOSED
 				var tint := Color(0.82, 0.82, 0.82) if is_open else Color.WHITE
-				draw_texture_rect(textures[door_styles[cell]], tile, false, tint)
+				canvas.draw_texture_rect(textures[door_styles[cell]], tile, false, tint)
+				_draw_metronome(canvas, cell, tile)
 			elif cell in buttons:
 				var button_texture := MechanismArt.BUTTON_PRESSED if cell == _button_press_cell and _button_press_progress > 0.01 else MechanismArt.BUTTON
-				draw_texture_rect(button_texture, tile, false)
+				canvas.draw_texture_rect(button_texture, tile, false)
+			elif cell in levers:
+				# Золотой оттенок отличает секретный рычаг от переключателя порталов.
+				var lever_texture := MechanismArt.LEVER_ON if cell in pulled_levers else MechanismArt.LEVER_OFF
+				canvas.draw_texture_rect(lever_texture, tile, false)
+			elif cell in filled_pits:
+				canvas.draw_texture_rect(MechanismArt.CRATE_IN_PIT, tile, false)
+			elif cell in pits:
+				canvas.draw_texture_rect(MechanismArt.PIT, tile, false)
+			elif cell in trapdoors:
+				canvas.draw_texture_rect(MechanismArt.TRAPDOOR, tile, false)
+			elif cell in sockets:
+				_draw_socket(canvas, tile, cell in fitted_sockets)
 			elif cell in plates:
 				var texture := MechanismArt.PLATE_DOWN if cell in pressed_plates else MechanismArt.PLATE
-				draw_texture_rect(texture, tile, false)
+				canvas.draw_texture_rect(texture, tile, false)
 			elif cell in mire:
 				var web_texture := MechanismArt.WEB_TORN if cell in torn_mire else MechanismArt.WEB
-				draw_texture_rect(web_texture, tile, false)
+				canvas.draw_texture_rect(web_texture, tile, false)
 			elif cell in vents:
-				draw_rect(tile.grow(-5), VENT_COLOR, false, 3.0)
+				# Портал — шляпа фокусника, почти по поля зарытая в пол.
+				var hat := _tex("res://assets/world/props/portal_hat.png")
+				if hat:
+					canvas.draw_texture_rect(hat, tile.grow(-2), false)
+				else:
+					canvas.draw_rect(tile.grow(-5), VENT_COLOR, false, 3.0)
 			elif cell in items:
 				if item_texture:
-					draw_texture_rect(item_texture, tile.grow(-3), false)
+					canvas.draw_texture_rect(item_texture, tile.grow(-3), false)
 				else:
-					draw_circle(tile.get_center(), 8, Color("#e6e779"))
+					canvas.draw_texture_rect(MechanismArt.VALVE_ITEM, tile.grow(-2), false)
+			# Ящик рисуется поверх всего, что под ним (плита, люк, портал).
+			if cell in crates and not _animating.has(cell):
+				_draw_crate(canvas, tile, cell in plates)
+
+func _draw_decor(canvas: CanvasItem) -> void:
+	# Панорамные стены: текстура тянется по ряду клеток начиная с cell
+	# (ширина в клетках = ширина текстуры / высоту, т.е. 1280x256 -> 5 клеток).
+	for decor in wall_decor:
+		var start: Vector2i = decor.get("cell", Vector2i.ZERO)
+		if decor.has("middle"):
+			_draw_modular_wall(canvas, decor, start)
+			continue
+		var texture: Texture2D = decor.get("texture")
+		if texture == null:
+			continue
+		var full_span := maxi(1, roundi(float(texture.get_width()) / texture.get_height()))
+		# "span" обрезает ленту под стену короче полной (берётся левая часть).
+		var span := clampi(int(decor.get("span", full_span)), 1, full_span)
+		var source := Rect2(0, 0, texture.get_width() * span / float(full_span), texture.get_height())
+		canvas.draw_texture_rect_region(texture, Rect2(Vector2(start) * TILE_SIZE, Vector2(span, 1) * TILE_SIZE), source)
+
+
+## Модульная стена: левый торец, середина повторяется, правый торец.
+## Стена в одну клетку рисуется серединой.
+func _draw_modular_wall(canvas: CanvasItem, decor: Dictionary, start: Vector2i) -> void:
+	var span := maxi(1, int(decor.get("span", 1)))
+	var middle: Texture2D = decor.get("middle")
+	for i in range(span):
+		var texture := middle
+		if span > 1 and i == 0:
+			texture = decor.get("left", middle)
+		elif span > 1 and i == span - 1:
+			texture = decor.get("right", middle)
+		var tile := Rect2(Vector2(start + Vector2i(i, 0)) * TILE_SIZE, Vector2.ONE * TILE_SIZE)
+		canvas.draw_texture_rect(texture, tile, false)
+
+
+## Стены по зонам: золото — Фокусница, зелень — клоун, розовое — Кукла,
+## красное — общая зона. Лицевая сторона (под стеной пол) рисуется модулем
+## левый/середина/правый, остальное — тонированный автотайл.
+const WALL_TINTS := {
+	"red": Color.WHITE, "gold": Color("#e8c98a"), "green": Color("#b7c4a4"), "pink": Color("#e4c3c3"),
+}
+## Верх стены: цвет рамы лицевой панели зоны, обводка как у панелей.
+const WALL_TOPS := {
+	"red": [Color("#5e2420"), Color("#4c1c19")],
+	"gold": [Color("#d8b46a"), Color("#c09a52")],
+	"green": [Color("#a6ad8c"), Color("#8f9676")],
+	"pink": [Color("#dcc3c5"), Color("#c6a9ac")],
+}
+const WALL_DECOR := {
+	"red": ["chest", "lamp"],
+	"green": ["chest"],
+	"pink": ["chest", "doll_portrait", "vase", "wheel_poster", "mirror_table"],
+	"gold": ["chest", "lamp", "magician_portrait_1", "magician_portrait_2", "constellations", "mirror_table", "vase"],
+}
+## Пусто — стиль берётся из пути сцены (doll/beppi/clown/magician).
+@export var wall_style := ""
+static var _wall_textures := {}
+var _decor_seed := -1
+
+
+func _resolved_wall_style() -> String:
+	if wall_style != "":
+		return wall_style
+	var root: Node = owner if owner else self
+	var path := root.scene_file_path.get_file()
+	if path.begins_with("doll"):
+		return "pink"
+	if path.begins_with("beppi") or path.begins_with("clown") or path.begins_with("lu"):
+		return "green"
+	if path.begins_with("magician"):
+		return "gold"
+	return "red"
+
+
+static func _tex(path: String) -> Texture2D:
+	if not _wall_textures.has(path):
+		_wall_textures[path] = load(path) if ResourceLoader.exists(path) else null
+	return _wall_textures[path]
+
+
+func _is_wall_face(cell: Vector2i) -> bool:
+	var below := cell + Vector2i.DOWN
+	return _is_wall(cell) and bounds.has_point(below) and not _is_wall(below)
+
+
+func _draw_wall_cell(canvas: CanvasItem, cell: Vector2i, tile: Rect2) -> void:
+	var style := _resolved_wall_style()
+	if not _is_wall_face(cell):
+		# Верх стены: заливка цветом рамы, внутренний кант и чёрная обводка
+		# по краям, которые смотрят на пол (как контур у панелей).
+		var colors: Array = WALL_TOPS.get(style, WALL_TOPS.red)
+		# Вертикальная стена (с полом слева или справа) — нарисованной текстурой.
+		var side_floor := (bounds.has_point(cell + Vector2i.LEFT) and not _is_wall(cell + Vector2i.LEFT)) or (bounds.has_point(cell + Vector2i.RIGHT) and not _is_wall(cell + Vector2i.RIGHT))
+		var vertical := _tex("res://assets/world/walls/%s_vertical.png" % style)
+		if side_floor and vertical:
+			canvas.draw_rect(tile, colors[0])
+			canvas.draw_texture_rect(vertical, tile, false)
+			var cap := Color("#1c1214")
+			if bounds.has_point(cell + Vector2i.UP) and not _is_wall(cell + Vector2i.UP):
+				canvas.draw_rect(Rect2(tile.position, Vector2(TILE_SIZE, 3)), cap)
+			return
+		canvas.draw_rect(tile, colors[0])
+		var ink := Color("#1c1214")
+		var w := 2.5
+		var sides := {
+			Vector2i.UP: Rect2(tile.position, Vector2(TILE_SIZE, w)),
+			Vector2i.LEFT: Rect2(tile.position, Vector2(w, TILE_SIZE)),
+			Vector2i.RIGHT: Rect2(tile.position + Vector2(TILE_SIZE - w, 0), Vector2(w, TILE_SIZE)),
+		}
+		for dir in sides:
+			var n: Vector2i = cell + dir
+			if bounds.has_point(n) and not _is_wall(n):
+				canvas.draw_rect(sides[dir], ink)
+				var inner: Rect2 = sides[dir]
+				inner.position += Vector2(-dir) * w
+				canvas.draw_rect(inner, colors[1])
+		return
+	var left := _is_wall_face(cell + Vector2i.LEFT)
+	var right := _is_wall_face(cell + Vector2i.RIGHT)
+	var part := "mid"
+	if not left and right:
+		part = "left"
+	elif left and not right:
+		part = "right"
+	var texture := _tex("res://assets/world/walls/%s_%s.png" % [style, part])
+	if texture:
+		canvas.draw_texture_rect(texture, tile, false)
+	# Мелкий декор: случайный, но стабильный для клетки и уровня (не мигает
+	# при перерисовке). Соседи не висят вплотную и не повторяют друг друга,
+	# часть вещей отзеркалена и чуть сдвинута — без узора «через клетку».
+	if part != "mid":
+		return
+	var options: Array = WALL_DECOR.get(style, [])
+	if options.is_empty() or not _decor_rolls(cell):
+		return
+	var index := _decor_index(cell, options.size())
+	# Соседняя вещь слева такая же — берём другую.
+	var left_cell := cell + Vector2i.LEFT
+	if options.size() > 1 and _decor_rolls(left_cell) and _decor_index(left_cell, options.size()) == index:
+		index = (index + 1) % options.size()
+	var decor := _tex("res://assets/world/decor/%s.png" % options[index])
+	if decor == null:
+		return
+	var flip := _decor_hash(cell, 2) % 2 == 0
+	var shift := Vector2(float(_decor_hash(cell, 3) % 5) - 2.0, float(_decor_hash(cell, 4) % 3) - 1.0)
+	var rect := Rect2(tile.position + shift, tile.size)
+	if flip:
+		rect.position.x += rect.size.x
+		rect.size.x = -rect.size.x
+	canvas.draw_texture_rect(decor, rect, false)
+
+
+## Примерно половина середин стены получает вещь.
+func _decor_rolls(cell: Vector2i) -> bool:
+	return _decor_hash(cell, 0) % 100 < 50
+
+
+func _decor_index(cell: Vector2i, count: int) -> int:
+	return _decor_hash(cell, 1) % count
+
+
+## Хэш клетки с солью уровня: одинаковые карты на разных уровнях украшены по-разному.
+func _decor_hash(cell: Vector2i, salt: int) -> int:
+	if _decor_seed == -1:
+		var root: Node = owner if owner else self
+		_decor_seed = absi(hash(root.scene_file_path + layout.substr(0, 64)))
+	return absi(hash([cell.x, cell.y, salt, _decor_seed]))
+
+
+## Гнездо на трубе: пустое или с вкрученным вентилем.
+func _draw_socket(canvas: CanvasItem, tile: Rect2, fitted: bool) -> void:
+	canvas.draw_texture_rect(MechanismArt.SOCKET_FITTED if fitted else MechanismArt.SOCKET_EMPTY, tile, false)
+	if not fitted:
+		draw_socket_hint(canvas, tile)
+
+
+## Пустое гнездо: призрак вентиля — видно, что сюда что-то вкручивается.
+static func draw_socket_hint(canvas: CanvasItem, tile: Rect2) -> void:
+	var inner := tile.grow(-tile.size.x * 0.2)
+	canvas.draw_texture_rect(MechanismArt.VALVE, inner, false, Color(1, 1, 1, 0.35))
+
+
+static func _draw_valve(canvas: CanvasItem, c: Vector2, r: float, angle: float) -> void:
+	canvas.draw_set_transform(c, angle, Vector2.ONE)
+	canvas.draw_texture_rect(MechanismArt.VALVE, Rect2(-r, -r, r * 2.0, r * 2.0), false)
+	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func set_solid(cell: Vector2i, solid: bool) -> void:
+	if not bounds.has_point(cell):
+		return
+	_paths.set_point_solid(cell, solid)
+	_set_dynamic_block(cell, solid)
+	_sync_patrol_cell(cell)
+	state_version += 1
+	_patrol_components.clear()
+	_patrol_topology.clear()
+	queue_redraw()
+
+
+## Толкает ящик на клетку вперёд. В яму — засыпает её (ящик пропадает).
+func push_crate(cell: Vector2i, direction: Vector2i) -> bool:
+	var dest := cell + direction
+	if cell not in crates or not bounds.has_point(dest):
+		return false
+	if dest in pits:
+		pits.erase(dest)
+		crates.erase(cell)
+		set_solid(cell, false)
+		_animate_crate(cell, dest, true)
+		return true
+	# Ящик не встаёт в дверной проём, на выход и на предметы.
+	if not is_walkable(dest) or dest in doors or dest == exit_cell or dest in items:
+		return false
+	crates.erase(cell)
+	crates.append(dest)
+	set_solid(cell, false)
+	set_solid(dest, true)
+	_animate_crate(cell, dest, false)
+	return true
+
+
+## Ящик едет на соседнюю клетку; в яму — проваливается: съезжает, уменьшается
+## и темнеет, с толчком в конце. Яма засыпается, когда ящик долетел.
+func _animate_crate(from: Vector2i, to: Vector2i, into_pit: bool) -> void:
+	var sprite := Sprite2D.new()
+	sprite.texture = MechanismArt.CRATE
+	sprite.scale = Vector2.ONE * TILE_SIZE / MechanismArt.CRATE.get_width()
+	sprite.position = center_of(from)
+	add_child(sprite)
+	_animating[to] = true
+	queue_redraw()
+	var tween := sprite.create_tween()
+	tween.tween_property(sprite, "position", center_of(to), 0.12).set_ease(Tween.EASE_OUT)
+	if into_pit:
+		tween.tween_property(sprite, "scale", sprite.scale * 0.72, 0.22).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		tween.parallel().tween_property(sprite, "modulate", Color(0.45, 0.4, 0.4), 0.22)
+		tween.parallel().tween_property(sprite, "position", center_of(to) + Vector2(0, 3), 0.22)
+	tween.tween_callback(func() -> void:
+		_animating.erase(to)
+		if into_pit:
+			filled_pits.append(to)
+			set_solid(to, false)
+		sprite.queue_free()
+		queue_redraw())
+
+
+## Герой ушёл с люка — люк проваливается.
+func collapse_trapdoor(cell: Vector2i) -> bool:
+	if cell not in trapdoors:
+		return false
+	trapdoors.erase(cell)
+	pits.append(cell)
+	set_solid(cell, true)
+	return true
+
+
+## Над дверью-метрономом — сколько ходов до смены.
+func _draw_metronome(canvas: CanvasItem, cell: Vector2i, tile: Rect2) -> void:
+	for link in metronome_links:
+		if cell not in door_chain(link.get("door", Vector2i(-1, -1))):
+			continue
+		var period := maxi(1, int(link.get("period", 3)))
+		var left := period - (metronome_turn + int(link.get("offset", 0))) % period
+		var color := Color("#7fc97f") if cell in open_doors else Color("#e06a5a")
+		var font := ThemeDB.fallback_font
+		var text := str(left)
+		var font_size := 11
+		var center := tile.position + Vector2(TILE_SIZE - 8, 8)
+		canvas.draw_circle(center, 7, Color(0, 0, 0, 0.75))
+		var size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+		var baseline := center + Vector2(-size.x / 2.0, (font.get_ascent(font_size) - font.get_descent(font_size)) / 2.0)
+		canvas.draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+		return
+
+
+## Ящик с тенью; стоит на плите — под ним тёмный обод вдавленной плиты.
+func _draw_crate(canvas: CanvasItem, tile: Rect2, on_plate: bool) -> void:
+	var c := tile.get_center()
+	if on_plate:
+		canvas.draw_rect(tile.grow(-2), Color("#3a2826"))
+		canvas.draw_rect(tile.grow(-2), Color("#c9a35c"), false, 1.5)
+	canvas.draw_set_transform(c + Vector2(0, TILE_SIZE * 0.36), 0.0, Vector2(1.0, 0.32))
+	canvas.draw_circle(Vector2.ZERO, TILE_SIZE * 0.42, Color(0, 0, 0, 0.35))
+	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	canvas.draw_texture_rect(MechanismArt.CRATE, Rect2(tile.position + Vector2(1, -3), Vector2(TILE_SIZE - 2, TILE_SIZE)), false)

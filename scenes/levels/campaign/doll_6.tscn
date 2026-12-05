@@ -1,0 +1,25 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
+[ext_resource type="Script" path="res://gameplay/chamber_level.gd" id="level"]
+
+[node name="Doll6" instance=ExtResource("base")]
+script = ExtResource("level")
+objective_text = "Две гардеробные. Запомни, как ходят сторожа."
+
+[node name="Board" parent="." index="0"]
+layout = "################################
+#..H##.......#H#.........###.H.#
+#P.....#####.....#######......E#
+#...##......G###........G###...#
+################################"
+button_links = Array[Dictionary]([])
+vent_links = Array[Dictionary]([])
+vent_links_configured = true
+goblin_routes = Array[Dictionary]([{
+"points": [Vector2i(6, 3), Vector2i(6, 1), Vector2i(12, 1), Vector2i(12, 3)],
+"start": Vector2i(12, 3)
+}, {
+"points": [Vector2i(16, 3), Vector2i(16, 1), Vector2i(24, 1), Vector2i(24, 3)],
+"start": Vector2i(24, 3)
+}])

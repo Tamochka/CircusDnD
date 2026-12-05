@@ -42,14 +42,20 @@ var _hideout_exit_direction := Vector2i.ZERO
 @onready var hud: CanvasLayer = $HUD
 @onready var status: Label = $HUD/Panel/Margin/Rows/Status
 @onready var dialogue: DialoguePanel = $DialogueLayer/DialoguePanel
+@onready var _sound := get_node_or_null("/root/Sound")
 
 var npcs: Array[DialogueNPC] = []
+## Клетка, на которой последний раз звучал шаг: шаг звучит только при смене клетки.
+var _step_sound_cell := Vector2i(-9999, -9999)
 
 
 func _ready() -> void:
 	KeyBindings.refresh()
+	if _sound != null:
+		_sound.play_for_scene(scene_file_path)
 	_random.randomize()
 	player.place_at(board.player_start)
+	_step_sound_cell = player.cell
 	goblins.assign($Goblins.get_children())
 	while goblins.size() < board.goblin_starts.size():
 		var added: GridGoblin
@@ -66,11 +72,16 @@ func _ready() -> void:
 	for index in range(goblins.size()):
 		goblins[index].patrol_zone = board.bounds
 		goblins[index].patrol_route.clear()
+		goblins[index].fixed_facing = Vector2i.ZERO
 		for route in board.goblin_routes:
 			if route.get("start") == board.goblin_starts[index]:
 				goblins[index].patrol_route.assign(route.get("points", []))
+				goblins[index].fixed_facing = route.get("face", Vector2i.ZERO)
 				break
+		goblins[index].apply_sight_balance()
 		goblins[index].place_at(board.goblin_starts[index])
+		if goblins[index].fixed_facing != Vector2i.ZERO:
+			goblins[index].face(goblins[index].fixed_facing)
 		goblins[index].prepare(board)
 	for cell in board.hideout_cells:
 		var hideout := GridHideout.new()
@@ -194,7 +205,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if not key.pressed or dialogue.visible:
 		return
-	if key.echo and not _is_movement_key(key):
+	if key.echo and not _is_movement_key(key) and not KeyBindings.matches(key, "wait"):
 		return
 	if KeyBindings.matches(key, "restart"):
 		get_tree().reload_current_scene()
@@ -242,6 +253,20 @@ func _try_move(direction: Vector2i, dash_requested := false) -> void:
 	if _has_goblin(next_cell):
 		_advance_turn(false)
 		return
+	if next_cell in board.crates:
+		var beyond := next_cell + direction
+		if not _has_goblin(beyond) and board.push_crate(next_cell, direction):
+			GridFX.dust(board, GridBoard.center_of(beyond), 0.8)
+			if beyond not in board.crates:
+				_show_logic_message("Ящик ухнул в яму. Теперь здесь можно пройти.")
+			var from_cell := player.cell
+			player.move_to(next_cell)
+			_leave_mire(from_cell, next_cell)
+			_tick_dash_recharge()
+			_advance_turn(true)
+		else:
+			_advance_turn(false)
+		return
 	if dragon != null and next_cell in dragon.next_cells(board):
 		_advance_turn(false)
 		return
@@ -252,10 +277,19 @@ func _try_move(direction: Vector2i, dash_requested := false) -> void:
 		_leave_mire(previous_cell, next_cell)
 		_collect_item_on_entry(next_cell)
 		_enter_mire(next_cell)
-		dash_steps_left = maxi(0, dash_steps_left - 1)
+		_tick_dash_recharge()
 		_advance_turn(true)
 	else:
 		_advance_turn(false)
+
+
+## Counts down the dash cooldown and flashes a small spark when it is ready.
+func _tick_dash_recharge() -> void:
+	if dash_steps_left == 0:
+		return
+	dash_steps_left -= 1
+	if dash_steps_left == 0:
+		GridFX.ready_spark(board, GridBoard.center_of(player.cell) + Vector2(0, -20))
 
 
 func _try_dash(direction: Vector2i) -> bool:
@@ -317,7 +351,7 @@ func _create_catch_overlay() -> void:
 	catch_overlay = Control.new()
 	catch_overlay.name = "CatchOverlay"
 	catch_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	catch_overlay.z_index = 100
+	catch_overlay.z_index = 1000
 	catch_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.add_child(catch_overlay)
 	var vignette := ColorRect.new()
@@ -370,6 +404,8 @@ func _try_interact() -> void:
 	elif switches.has(target):
 		switches[target].interact()
 		_advance_turn(false)
+	elif target in board.levers and _sequence_for(target) >= 0:
+		_press_sequence(target)
 	elif target in board.levers:
 		_pull_lever(target)
 	elif target in board.buttons:
@@ -381,6 +417,52 @@ func _try_interact() -> void:
 		_use_vent(target if target in board.vents else player.cell)
 	elif target in board.npc_cells:
 		_talk_to_npc_at(target)
+
+
+var _sequence_progress := {}
+
+
+func _sequence_for(button: Vector2i) -> int:
+	for i in board.sequence_links.size():
+		if button in board.sequence_links[i].get("levers", []):
+			return i
+	return -1
+
+
+func _press_sequence(button: Vector2i) -> void:
+	var index := _sequence_for(button)
+	var link: Dictionary = board.sequence_links[index]
+	var order: Array = link.get("levers", [])
+	var done := int(_sequence_progress.get(index, 0))
+	if done >= order.size():
+		_advance_turn(false)
+		return
+	if order[done] == button:
+		done += 1
+		board.lit_buttons.append(button)
+		board.pull_lever(button)
+		GridFX.ring(board, GridBoard.center_of(button), Color(0.5, 1.0, 0.5), 16.0)
+		if done == order.size():
+			# Один набор рычагов может открывать несколько дверей.
+			for other in board.sequence_links:
+				if other.get("levers", []) != order:
+					continue
+				var chain := board.door_chain(other.get("door", Vector2i(-1, -1)))
+				for cell in chain:
+					if cell not in _latched_doors:
+						_latched_doors.append(cell)
+				board.set_door_state(chain, true)
+			_show_logic_message("Щёлк-щёлк-щёлк. Где-то открылась дверь.")
+	else:
+		for b in order:
+			board.lit_buttons.erase(b)
+			board.pulled_levers.erase(b)
+		done = 0
+		GridFX.ring(board, GridBoard.center_of(button), Color(1.0, 0.35, 0.3), 16.0)
+		_show_logic_message("Не тот порядок. Рычаги с лязгом вернулись назад.")
+	_sequence_progress[index] = done
+	board.queue_redraw()
+	_advance_turn(false)
 
 
 func _pull_lever(cell: Vector2i) -> void:
@@ -411,6 +493,9 @@ func _enter_mire(cell: Vector2i) -> void:
 
 
 func _leave_mire(from_cell: Vector2i, to_cell: Vector2i) -> void:
+	if from_cell != to_cell and board.collapse_trapdoor(from_cell):
+		GridFX.dust(board, GridBoard.center_of(from_cell), 1.4)
+		GridFX.shake(camera, 2.0, 0.15)
 	if from_cell != to_cell and from_cell in board.mire:
 		board.mark_mire_torn(from_cell)
 
@@ -683,7 +768,8 @@ func _update_inventory() -> void:
 		frame.set_content_margin_all(5)
 		slot.add_theme_stylebox_override("panel", frame)
 		var icon := TextureRect.new()
-		icon.texture = board.item_texture
+		# Как на карте: без своей текстуры предмет — вентиль.
+		icon.texture = board.item_texture if board.item_texture != null else GridBoard.MechanismArt.VALVE_ITEM
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		slot.add_child(icon)
@@ -696,6 +782,9 @@ func _enter_hideout(hideout: GridHideout) -> void:
 	active_hideout = hideout
 	hideout.set_occupied(true)
 	player.move_to(hideout.cell)
+	_step_sound_cell = hideout.cell
+	if _sound != null:
+		_sound.play_closet()
 	player.hide()
 	_advance_turn(false)
 
@@ -719,6 +808,9 @@ func _exit_hideout() -> void:
 	active_hideout.set_occupied(false)
 	active_hideout = null
 	player.move_to(_hideout_exit)
+	_step_sound_cell = _hideout_exit
+	if _sound != null:
+		_sound.play_closet()
 	_collect_item_on_entry(_hideout_exit)
 	_enter_mire(_hideout_exit)
 	player.show()
@@ -736,7 +828,7 @@ func _refresh_pressure_doors() -> void:
 	var controlled: Array[Vector2i] = []
 	var pressed: Array[Vector2i] = []
 	for plate in board.plates:
-		if (active_hideout == null and player.cell == plate) or _has_goblin(plate) or (dragon != null and plate in dragon.occupied):
+		if (active_hideout == null and player.cell == plate) or _has_goblin(plate) or plate in board.crates or (dragon != null and plate in dragon.occupied):
 			pressed.append(plate)
 	board.pressed_plates = pressed
 	for link in board.plate_links:
@@ -744,6 +836,18 @@ func _refresh_pressure_doors() -> void:
 		for cell in chain:
 			if cell not in controlled:
 				controlled.append(cell)
+	board.metronome_turn = turns
+	if not board.metronome_links.is_empty():
+		board.queue_redraw()
+	for link in board.metronome_links:
+		var period := maxi(1, int(link.get("period", 3)))
+		var open := ((turns + int(link.get("offset", 0))) / period) % 2 == 0
+		for cell in board.door_chain(link.get("door", Vector2i(-1, -1))):
+			var one: Array[Vector2i] = [cell]
+			if open or cell in _latched_doors:
+				board.set_door_state(one, true)
+			elif not ((active_hideout == null and player.cell == cell) or _has_goblin(cell)):
+				board.set_door_state(one, false)
 	for cell in controlled:
 		var powered := cell in _latched_doors
 		for link in board.plate_links:
@@ -757,7 +861,30 @@ func _refresh_pressure_doors() -> void:
 		board.set_door_state(one, powered)
 
 
+## Глубина: кто ниже на экране, тот впереди. Иначе голова соседа снизу
+## рисуется поверх ног героя.
+func _process(_delta: float) -> void:
+	_sort_actor(player, 1)
+	for goblin in goblins:
+		_sort_actor(goblin, 0)
+	for other in npcs:
+		_sort_actor(other, 0)
+	if npc != null:
+		_sort_actor(npc, 0)
+	for hideout in hideouts.values():
+		_sort_actor(hideout, 0)
+
+
+func _sort_actor(actor: Node2D, bias: int) -> void:
+	if actor != null and is_instance_valid(actor):
+		actor.z_index = 2 + int(floor(actor.global_position.y / GridBoard.TILE_SIZE)) * 2 + bias
+
+
 func _advance_turn(player_moved := true) -> void:
+	if player.cell != _step_sound_cell:
+		_step_sound_cell = player.cell
+		if _sound != null:
+			_sound.play_step()
 	var dragon_spawned := _try_spawn_dragon()
 	_refresh_pressure_doors()
 	turns += 1
@@ -769,6 +896,9 @@ func _advance_turn(player_moved := true) -> void:
 	if dragon != null and not dragon_spawned:
 		var previous_player_cell := player.cell
 		dragon.take_turn(board, player, player_hidden, goblins)
+		var chatter := dragon.get_node_or_null("Chatter")
+		if chatter != null:
+			chatter.on_step()
 		if player.cell != previous_player_cell:
 			_leave_mire(previous_player_cell, player.cell)
 			_collect_item_on_entry(player.cell)
@@ -829,7 +959,13 @@ func _try_spawn_dragon() -> bool:
 	add_child(dragon)
 	dragon.set_route(board.dragon_route)
 	dragon.place_at(origin, board)
+	var chatter := DragonChatter.new()
+	chatter.name = "Chatter"
+	chatter.level_name = str(get("level_info").get("name", "")) if get("level_info") is Dictionary else ""
+	dragon.add_child(chatter)
 	_dragon_spawn_pending = false
+	if _sound != null:
+		_sound.play_dragon()
 	return true
 
 

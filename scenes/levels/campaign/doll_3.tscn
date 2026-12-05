@@ -1,0 +1,26 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
+[ext_resource type="Script" path="res://gameplay/chamber_level.gd" id="level"]
+
+[node name="Doll3" instance=ExtResource("base")]
+script = ExtResource("level")
+objective_text = "Дозорный обходит дальний край лабиринта. Найди путь и не попадись. Где-то в тупике — секретный рычаг."
+
+[node name="Board" parent="." index="0"]
+layout = "################
+#P...#....G....#
+#.##.#.#.##.#..#
+#.#..#.#H...#..#
+#.#.##.#.##.##.#
+#.#....#.#...#.#
+#.######.####H.#
+#........#....E#
+################"
+button_links = Array[Dictionary]([])
+vent_links = Array[Dictionary]([])
+vent_links_configured = true
+goblin_routes = Array[Dictionary]([{
+"points": [Vector2i(6, 1), Vector2i(14, 1), Vector2i(14, 7), Vector2i(10, 7), Vector2i(14, 7), Vector2i(14, 1)],
+"start": Vector2i(10, 1)
+}])

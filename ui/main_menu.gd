@@ -1,5 +1,6 @@
 extends Control
 
+const VolumeSettings = preload("res://ui/volume_settings.gd")
 const KeyBindings = preload("res://gameplay/input_bindings.gd")
 const UserMaps = preload("res://gameplay/user_maps.gd")
 
@@ -13,21 +14,28 @@ var _maps_note: Button
 var _maps_pin: Label
 var _map_import_dialog: FileDialog
 var _map_status: Label
+var _esc_target: Callable
+var _last_act := ""
 
-# Зум фона в сторону афиши, чтобы подменю помещалось на ней.
-const POSTER_PIVOT := Vector2(1085, 365)
-const POSTER_ZOOM := 1.5
-const POSTER_RECT := Rect2(875, 170, 335, 430)
-const CONTENT_INSET := Vector2(28, 18)
-const INK := Color("42171f")
-const INK_MUTED := Color("6d4a3e")
+# Заставка: эскиз цирка в серо-красной гамме, меню — на пустой табличке справа.
+const SPLASH := "res://assets/menu/circus_splash.png"
+# Зум фона в сторону таблички, чтобы подменю помещалось на ней:
+# точка опоры подобрана так, что табличка встаёт в центр экрана.
+const POSTER_PIVOT := Vector2(1274, 553)
+const POSTER_ZOOM := 2.85
+const POSTER_RECT := Rect2(880, 393, 343, 184)
+const CONTENT_INSET := Vector2(36, 14)
+# Вход в арену (центр круглого шатра) — сюда «влетаем» в цирк.
+const ENTRANCE := Vector2(507, 380)
+const INK := Color("2a2a2e")
+const INK_MUTED := Color("5e5e64")
 
-const LEVEL_NAMES := ["Кукла", "Бэппи", "Фокусница", "Тест механик"]
+const LEVEL_NAMES := ["Кукла", "Бэппи", "Фокусница", "Сюрприз для клоуна"]
 const LEVEL_SCENES := [
 	"res://scenes/levels/doll.tscn",
 	"res://scenes/levels/beppi.tscn",
 	"res://scenes/levels/magician.tscn",
-	"res://scenes/levels/test_mechanics.tscn",
+	"res://scenes/levels/campaign/beppi_surprise.tscn",
 ]
 const ACTIONS := [
 	{"id": "move_up", "name": "Вверх"},
@@ -37,23 +45,35 @@ const ACTIONS := [
 	{"id": "interact", "name": "Действие"},
 	{"id": "wait", "name": "Ждать"},
 	{"id": "restart", "name": "Заново"},
-	{"id": "toggle_speed", "name": "Темп"},
 ]
+
+
+## Пункт «Финал» в «Вне программы» — не уровень, а сюжетная цепочка.
+const FINALE_ENTRY := "finale"
 
 
 func _ready() -> void:
 	KeyBindings.refresh()
+	var sound := get_node_or_null("/root/Sound")
+	if sound != null:
+		sound.play_menu()
 	resized.connect(_fit_front)
 	_fit_front()
 	_show_main()
 
 
 func _input(event: InputEvent) -> void:
+	if _note_reader != null:
+		if (event is InputEventKey or event is InputEventMouseButton) and event.pressed and not event.is_echo():
+			_note_reader.queue_free()
+			_note_reader = null
+			get_viewport().set_input_as_handled()
+		return
 	if not event is InputEventKey:
 		return
 	if rebinding_action.is_empty():
 		if _inside_circus and not _transitioning and event.pressed and event.physical_keycode == KEY_ESCAPE:
-			_show_main()
+			(_esc_target if _esc_target.is_valid() else _show_main).call()
 			get_viewport().set_input_as_handled()
 			return
 		var directions := {KEY_W: "ui_up", KEY_S: "ui_down", KEY_A: "ui_left", KEY_D: "ui_right"}
@@ -143,7 +163,7 @@ func _make_shell(title: String) -> VBoxContainer:
 		content.position.y -= 50
 		content.size.y += 100
 	content.alignment = BoxContainer.ALIGNMENT_CENTER
-	content.add_theme_constant_override("separation", 12)
+	content.add_theme_constant_override("separation", 6)
 	content.theme = $Front/Invitation.theme
 	$Front.add_child(content)
 	var heading := Label.new()
@@ -163,7 +183,7 @@ func _make_shell(title: String) -> VBoxContainer:
 func _button(text: String, callback: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size = Vector2(300, 39 if _inside_circus else 56)
+	button.custom_minimum_size = Vector2(300, 39 if _inside_circus else 44)
 	button.add_theme_font_size_override("font_size", 21 if _inside_circus else 24)
 	button.pressed.connect(callback)
 	return button
@@ -186,7 +206,7 @@ func _show_main() -> void:
 		_transitioning = false
 	_clear_content()
 	var art: TextureRect = $Front/Illustration
-	art.texture = load("res://assets/menu/underground_circus.png")
+	art.texture = load(SPLASH)
 	art.scale = Vector2.ONE
 	art.position = Vector2.ZERO
 	art.pivot_offset = Vector2.ZERO
@@ -203,7 +223,7 @@ func _fly_out_of_circus() -> void:
 	_clear_content()
 	var art: TextureRect = $Front/Illustration
 	var fade: ColorRect = $Front/Transition
-	var entrance := Vector2(380, 535)
+	var entrance := ENTRANCE
 	fade.show()
 	fade.color = Color(1.0, 0.96, 0.86, 0.0)
 
@@ -214,7 +234,7 @@ func _fly_out_of_circus() -> void:
 	await _bg_tween.finished
 
 	_inside_circus = false
-	art.texture = load("res://assets/menu/underground_circus.png")
+	art.texture = load(SPLASH)
 	art.pivot_offset = entrance
 	art.position = Vector2(640, 360) - entrance
 	art.scale = Vector2(2.2, 2.2)
@@ -253,7 +273,7 @@ func _fly_into_circus() -> void:
 	$Front/Invitation.hide()
 	var art: TextureRect = $Front/Illustration
 	# The lit doorway in the 1280×720 artwork; move it to the viewport centre.
-	var entrance := Vector2(380, 535)
+	var entrance := ENTRANCE
 	art.pivot_offset = entrance
 	var fade: ColorRect = $Front/Transition
 	fade.show()
@@ -280,43 +300,169 @@ func _fly_into_circus() -> void:
 	_transitioning = false
 
 
+const PROLOGUE := "res://ui/prologue.tscn"
+const NotesData = preload("res://gameplay/notes.gd")
+const ChamberLevel = preload("res://gameplay/chamber_level.gd")
+var _note_reader: CanvasLayer
+
+
+func _notes_found() -> int:
+	return NotesData.NOTES.filter(func(n): return Campaign.has_note(n.id)).size()
+
+
+## Собранные записки; ненайденные — закрытой строкой.
+func _show_notes() -> void:
+	_esc_target = _show_levels
+	var shell := _make_shell("ЗАПИСКИ")
+	# Записок много: две колонки в прокрутке, чтобы не вылезать за афишу.
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(0, maxf(160.0, shell.size.y - 130.0))
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shell.add_child(scroll)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 6)
+	scroll.add_child(grid)
+	var first: Button
+	for entry in NotesData.NOTES:
+		var found := Campaign.has_note(entry.id)
+		var button := _button(entry.title if found else "— не найдена —", _read_note.bind(entry.id))
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if not found:
+			button.disabled = true
+			button.focus_mode = Control.FOCUS_NONE
+		elif first == null:
+			first = button
+		button.custom_minimum_size.x = 0
+		button.add_theme_font_size_override("font_size", 18)
+		button.clip_text = true
+		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		grid.add_child(button)
+	var back := _button("Назад", _show_levels)
+	shell.add_child(back)
+	(first if first != null else back).grab_focus()
+
+
+func _read_note(id: String) -> void:
+	_note_reader = ChamberLevel.show_note_panel(self, NotesData.find(id))
+
+
 func _show_levels() -> void:
+	if not _inside_circus and int(Campaign.get_flag("prologue_seen", 0)) == 0 and not Campaign.is_completed("doll_1"):
+		get_tree().change_scene_to_file(PROLOGUE)
+		return
 	if not _inside_circus:
 		_fly_into_circus()
 		return
+	_esc_target = _show_main
 	var shell := _make_shell("РАСПИСАНИЕ ВЫСТУПЛЕНИЙ")
 	var first: Button
-	var last: Button
+	var column: Array[Button] = []
+	# Пролог — всегда первой строкой афиши.
+	var prologue := _button("Пролог", func(): get_tree().change_scene_to_file(PROLOGUE))
+	prologue.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shell.add_child(prologue)
+	column.append(prologue)
+	for group in _level_groups():
+		var unlocked := false
+		for entry in group.levels:
+			unlocked = unlocked or not entry.get("locked", false)
+		var act := _button(group.title, _show_act.bind(group.title))
+		act.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		shell.add_child(act)
+		if not unlocked:
+			act.text = group.title + "   — закрыто —"
+			act.disabled = true
+			act.focus_mode = Control.FOCUS_NONE
+			continue
+		column.append(act)
+		if first == null or group.title == _last_act:
+			first = act
+	# Keep the poster focused on performances; custom maps live on a small pinned note beside it.
+	var pinned_maps := _make_pinned_maps_note()
+	$Front.add_child(pinned_maps)
+	$Front.move_child(_maps_pin, $Front.get_child_count() - 1)
+	var notes := _button("Записки  %d/%d" % [_notes_found(), NotesData.NOTES.size()], _show_notes)
+	notes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	shell.add_child(notes)
+	column.append(notes)
+	var back := _button("Назад", _show_main)
+	shell.add_child(back)
+	column.append(back)
+	# Вверх/вниз — по столбцу актов, вправо — записка «Свои карты».
+	for i in column.size():
+		var button := column[i]
+		var above := column[(i - 1 + column.size()) % column.size()]
+		var below := column[(i + 1) % column.size()]
+		button.focus_neighbor_top = button.get_path_to(above)
+		button.focus_neighbor_bottom = button.get_path_to(below)
+		button.focus_previous = button.get_path_to(above)
+		button.focus_next = button.get_path_to(below)
+		button.focus_neighbor_right = button.get_path_to(pinned_maps)
+	var home: Button = first if first != null else back
+	for side in ["focus_neighbor_left", "focus_neighbor_top", "focus_neighbor_bottom", "focus_previous", "focus_next"]:
+		pinned_maps.set(side, pinned_maps.get_path_to(home))
+	home.grab_focus()
+
+
+## Уровни одного акта; стрелки/WASD листают, Esc — назад к актам.
+func _show_act(title: String) -> void:
+	_last_act = title
+	_esc_target = _show_levels
+	var group: Dictionary = {}
+	for candidate in _level_groups():
+		if candidate.title == title:
+			group = candidate
+	var shell := _make_shell(title.to_upper())
 	var level_scroll := ScrollContainer.new()
-	level_scroll.custom_minimum_size = Vector2(0, 164)
+	level_scroll.custom_minimum_size = Vector2(0, 200)
 	level_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	level_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	level_scroll.follow_focus = true
 	shell.add_child(level_scroll)
 	var level_list := VBoxContainer.new()
 	level_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	level_list.add_theme_constant_override("separation", 2)
 	level_scroll.add_child(level_list)
-	var level_entries := _level_entries()
-	for entry in level_entries:
+	var focus: Button
+	for entry in group.get("levels", []):
 		var level := _button(entry.name, _open_level_path.bind(entry.path))
 		level.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		level_list.add_child(level)
-		last = level
-		if first == null:
-			first = level
-	# Keep the poster focused on performances; custom maps live on a small pinned note beside it.
-	var pinned_maps := _make_pinned_maps_note()
-	$Front.add_child(pinned_maps)
-	$Front.move_child(_maps_pin, $Front.get_child_count() - 1)
-	var back := _button("Назад", _show_main)
+		if entry.get("locked", false):
+			level.disabled = true
+			level.focus_mode = Control.FOCUS_NONE
+			continue
+		# Фокус на последнем открытом — с него обычно продолжают.
+		focus = level
+	var back := _button("Назад", _show_levels)
 	shell.add_child(back)
-	if last != null:
-		last.focus_next = last.get_path_to(pinned_maps)
-		last.focus_neighbor_bottom = last.get_path_to(pinned_maps)
-	pinned_maps.focus_next = pinned_maps.get_path_to(back)
-	pinned_maps.focus_neighbor_bottom = pinned_maps.get_path_to(back)
-	if first != null:
-		first.grab_focus()
+	(focus if focus != null else back).grab_focus()
+	_wrap_column(level_list.get_children().filter(func(b): return b.focus_mode != Control.FOCUS_NONE) + [back])
+
+
+func _wrap_column(buttons: Array) -> void:
+	for i in buttons.size():
+		var button: Control = buttons[i]
+		var above: Control = buttons[(i - 1 + buttons.size()) % buttons.size()]
+		var below: Control = buttons[(i + 1) % buttons.size()]
+		button.focus_neighbor_top = button.get_path_to(above)
+		button.focus_neighbor_bottom = button.get_path_to(below)
+		button.focus_neighbor_left = button.get_path()
+		button.focus_neighbor_right = button.get_path()
+
+
+func _level_groups() -> Array[Dictionary]:
+	var groups: Array[Dictionary] = []
+	for entry in _level_entries():
+		if entry.has("header"):
+			groups.append({"title": entry.header, "levels": []})
+		elif not groups.is_empty():
+			groups[-1].levels.append(entry)
+	return groups
 
 
 func _make_pinned_maps_note() -> Button:
@@ -361,6 +507,24 @@ func _open_level(index: int) -> void:
 
 func _level_entries() -> Array[Dictionary]:
 	var entries: Array[Dictionary] = []
+	var segment := ""
+	for level in Campaign.all_levels():
+		if level.segment != segment:
+			segment = level.segment
+			var title: String = level.segment_title
+			entries.append({"header": title})
+		var unlocked := Campaign.is_unlocked(level.id)
+		var label: String = level.name if unlocked else "— закрыто —"
+		var best := Campaign.best_turns(level.id)
+		if best >= 0:
+			label += "   ✓ %d х." % best
+		entries.append({"name": label, "path": level.path, "locked": not unlocked})
+	# «Вне программы» — только после полного прохождения кампании.
+	if not Campaign.extras_open():
+		return entries
+	entries.append({"header": "Вне программы"})
+	# Финал целиком: возвращение Дракона → фокус с картами → колесо.
+	entries.append({"name": "Финал", "path": FINALE_ENTRY})
 	for index in range(LEVEL_SCENES.size()):
 		entries.append({"name": LEVEL_NAMES[index], "path": LEVEL_SCENES[index]})
 	var directory := DirAccess.open("res://scenes/levels")
@@ -377,6 +541,9 @@ func _level_entries() -> Array[Dictionary]:
 
 
 func _open_level_path(path: String) -> void:
+	if path == FINALE_ENTRY:
+		preload("res://ui/story_scene.gd").play(get_tree(), Campaign.FINALE, "")
+		return
 	get_tree().change_scene_to_file(path)
 
 
@@ -419,6 +586,7 @@ func _show_user_maps() -> void:
 	var import_button := _button("Импортировать карту", _choose_map_import)
 	var create := _button("Создать карту", _open_map_editor)
 	create.add_theme_stylebox_override("normal", _maps_paper_style())
+	_esc_target = _show_levels
 	var back := _button("Назад", _show_levels)
 	var actions := HBoxContainer.new()
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -490,18 +658,7 @@ func _maps_paper_style() -> StyleBoxFlat:
 
 func _show_options() -> void:
 	var shell := _make_shell("НАСТРОЙКИ")
-	var music := Label.new()
-	music.text = "Музыка — скоро"
-	music.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	music.add_theme_font_size_override("font_size", 24)
-	music.add_theme_color_override("font_color", INK_MUTED)
-	shell.add_child(music)
-	var sounds := Label.new()
-	sounds.text = "Звуки — скоро"
-	sounds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sounds.add_theme_font_size_override("font_size", 24)
-	sounds.add_theme_color_override("font_color", INK_MUTED)
-	shell.add_child(sounds)
+	var music := VolumeSettings.add_sliders(shell, INK, INK_MUTED, minf(620.0, shell.size.x))
 	var speed := _button(_speed_label(), _toggle_fast_mode)
 	shell.add_child(speed)
 	var speed_hint := Label.new()
@@ -513,7 +670,7 @@ func _show_options() -> void:
 	var rebind := _button("Управление", _show_keybinds)
 	shell.add_child(rebind)
 	shell.add_child(_button("Назад", _show_main))
-	speed.grab_focus()
+	music.grab_focus()
 
 
 func _speed_label() -> String:

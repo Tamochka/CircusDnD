@@ -78,7 +78,12 @@ func run():
   check(game.requested,'quest requested')
   match name:
    'doll':
-    if approach(Vector2i(24,11),'comb cabinet'):
+    var item: Vector2i = game.quest_item_cells[0]
+    var cabinet := Vector2i(-1, -1)
+    for d in DIRS:
+     if item + d in game.board.hideout_cells: cabinet = item + d
+    check(cabinet != Vector2i(-1, -1), 'comb has adjacent cabinet')
+    if cabinet != Vector2i(-1, -1) and approach(cabinet,'comb cabinet'):
      game._try_interact()
      check(game.active_hideout!=null,'cabinet entered')
      check(game.item_name in game.inventory,'comb collected')

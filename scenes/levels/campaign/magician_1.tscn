@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
+[ext_resource type="Script" path="res://gameplay/chamber_level.gd" id="level"]
+
+[node name="Magician1" instance=ExtResource("base")]
+script = ExtResource("level")
+guide_lines = PackedStringArray("Фокусница не разговаривает с прислугой. Но прислуга путается под ногами — значит, пусть слушает.", "Шагни в нору — и выйдешь там, где тебя не ждут. Или где ждут. Фокусница не уточняет.", "И не трогай её зеркала.")
+guide_emotions = PackedInt32Array(0, 0, 0)
+objective_text = "Встань на портал и нажми действие — окажешься у его пары. Не каждый портал ведёт к выходу."
+
+[node name="Board" parent="." index="0"]
+layout = "######################
+#P...#.....#.....#...#
+#N..V#V...V#V..E.#..##
+#....#..V..#.....#.V.#
+######################"
+button_links = Array[Dictionary]([])
+vent_links = Array[Dictionary]([{
+"first": Vector2i(4, 2),
+"second": Vector2i(6, 2)
+}, {
+"first": Vector2i(10, 2),
+"second": Vector2i(12, 2)
+}, {
+"first": Vector2i(8, 3),
+"second": Vector2i(19, 3)
+}])
+vent_links_configured = true
+npc_type = "magician"

@@ -19,6 +19,11 @@ func check(ok: bool, message: String) -> void:
 
 
 func run() -> void:
+	# Живой тест: нужен сервер. Без AI_DIALOGUE_BACKEND_URL — пропуск.
+	if OS.get_environment("AI_DIALOGUE_BACKEND_URL").strip_edges().is_empty():
+		print("AI dialogue live provider: SKIP (задай AI_DIALOGUE_BACKEND_URL)")
+		quit(0)
+		return
 	change_scene_to_file("res://scenes/playground.tscn")
 	await process_frame
 	await process_frame
@@ -42,6 +47,7 @@ func run() -> void:
 	var module := Module.new()
 	module.provider = provider
 	module.configure_run("live-provider-test", 99, 0)
+	check(await provider.ensure_pass("live-provider-test"), "server gives a run pass")
 	check(module.register_task(task), "live task registers")
 	await module.request_task("doll_live_intro")
 	check(module.state.tasks.doll_live_intro.status == "ready", "Groq package becomes ready")

@@ -3,8 +3,8 @@ extends RefCounted
 const FOLDER := "Пользовательские карты"
 const EXT := "circusmap"
 const BASE := "res://scenes/playground.tscn"
-const FIELDS := ["layout", "button_links", "plate_links", "vent_links", "vent_links_configured", "portal_switch_links", "goblin_routes", "dragon_route", "dragon_spawn_point", "dragon_spawn_chance", "patrol_avoid", "patrol_forbidden", "events", "logic_scripts", "npc_type"]
-const DICTS := ["button_links", "plate_links", "vent_links", "portal_switch_links", "goblin_routes", "events", "logic_scripts"]
+const FIELDS := ["layout", "button_links", "plate_links", "vent_links", "vent_links_configured", "portal_switch_links", "sequence_links", "socket_links", "goblin_routes", "dragon_route", "dragon_spawn_point", "dragon_spawn_chance", "patrol_avoid", "patrol_forbidden", "events", "logic_scripts", "npc_type"]
+const DICTS := ["button_links", "plate_links", "vent_links", "portal_switch_links", "sequence_links", "socket_links", "goblin_routes", "events", "logic_scripts"]
 const VECTORS := ["dragon_route", "patrol_avoid", "patrol_forbidden"]
 
 static func directory() -> String:
@@ -69,6 +69,15 @@ static func read_map(path: String) -> Dictionary:
 			return {}
 	for entry in data.get("portal_switch_links", []):
 		if not entry.get("portal") is Vector2i or not entry.get("switch") is Vector2i:
+			return {}
+	for entry in data.get("sequence_links", []):
+		if not entry.get("door") is Vector2i or not entry.get("levers", []) is Array:
+			return {}
+		for lever in entry.get("levers", []):
+			if not lever is Vector2i:
+				return {}
+	for entry in data.get("socket_links", []):
+		if not entry.get("socket") is Vector2i or not entry.get("door") is Vector2i:
 			return {}
 	for entry in data.get("goblin_routes", []):
 		if not entry.get("start") is Vector2i or not entry.get("points", []) is Array:

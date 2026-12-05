@@ -1,6 +1,6 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene format=3 uid="uid://bfxrvqth6fyer"]
 
-[ext_resource type="Script" path="res://ui/dialogue/dialogue_panel.gd" id="1_dialogue"]
+[ext_resource type="Script" uid="uid://dqnk07ic16jhg" path="res://ui/dialogue/dialogue_panel.gd" id="1_dialogue"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_dialogue"]
 bg_color = Color(0.11, 0.055, 0.075, 0.97)
@@ -16,7 +16,7 @@ corner_radius_bottom_left = 8
 shadow_color = Color(0.02, 0.01, 0.02, 0.55)
 shadow_size = 12
 
-[node name="DialoguePanel" type="Control"]
+[node name="DialoguePanel" type="Control" unique_id=1089404085]
 visible = false
 layout_mode = 3
 anchors_preset = 15
@@ -27,7 +27,7 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("1_dialogue")
 
-[node name="Dim" type="ColorRect" parent="."]
+[node name="Dim" type="ColorRect" parent="." unique_id=189754404]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -37,7 +37,7 @@ grow_vertical = 2
 mouse_filter = 2
 color = Color(0.02, 0.017, 0.03, 0.4)
 
-[node name="PortraitFrame" type="Control" parent="."]
+[node name="PortraitFrame" type="Control" parent="." unique_id=240011285]
 unique_name_in_owner = true
 layout_mode = 1
 anchor_left = 0.52
@@ -46,12 +46,13 @@ anchor_right = 0.96
 anchor_bottom = 0.63
 mouse_filter = 2
 
-[node name="PortraitClip" type="Control" parent="PortraitFrame"]
+[node name="PortraitClip" type="Control" parent="PortraitFrame" unique_id=943084946]
 unique_name_in_owner = true
 clip_contents = true
+anchors_preset = 0
 mouse_filter = 2
 
-[node name="Portrait" type="Sprite2D" parent="PortraitFrame/PortraitClip"]
+[node name="Portrait" type="Sprite2D" parent="PortraitFrame/PortraitClip" unique_id=1624640365]
 unique_name_in_owner = true
 modulate = Color(0.92, 0.89, 0.86, 1)
 
@@ -59,8 +60,9 @@ modulate = Color(0.92, 0.89, 0.86, 1)
 unique_name_in_owner = true
 z_index = 1
 
-[node name="Box" type="PanelContainer" parent="."]
+[node name="Box" type="PanelContainer" parent="." unique_id=717632243]
 layout_mode = 1
+anchors_preset = -1
 anchor_left = 0.055
 anchor_top = 0.635
 anchor_right = 0.945
@@ -68,31 +70,31 @@ anchor_bottom = 0.965
 grow_vertical = 0
 theme_override_styles/panel = SubResource("StyleBoxFlat_dialogue")
 
-[node name="Margin" type="MarginContainer" parent="Box"]
+[node name="Margin" type="MarginContainer" parent="Box" unique_id=314128838]
 layout_mode = 2
 theme_override_constants/margin_left = 30
 theme_override_constants/margin_top = 20
 theme_override_constants/margin_right = 30
 theme_override_constants/margin_bottom = 18
 
-[node name="Text" type="VBoxContainer" parent="Box/Margin"]
+[node name="Text" type="VBoxContainer" parent="Box/Margin" unique_id=1090708154]
 layout_mode = 2
 theme_override_constants/separation = 14
 
-[node name="Speaker" type="Label" parent="Box/Margin/Text"]
+[node name="Speaker" type="Label" parent="Box/Margin/Text" unique_id=1393137663]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.94, 0.72, 0.43, 1)
 theme_override_font_sizes/font_size = 31
 
-[node name="Line" type="Label" parent="Box/Margin/Text"]
+[node name="Line" type="Label" parent="Box/Margin/Text" unique_id=652221579]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_font_sizes/font_size = 26
 autowrap_mode = 3
 
-[node name="Next" type="Button" parent="Box/Margin/Text"]
+[node name="Next" type="Button" parent="Box/Margin/Text" unique_id=991940724]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(136, 42)
 layout_mode = 2

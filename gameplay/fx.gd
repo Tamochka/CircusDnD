@@ -10,7 +10,7 @@ const SPARK_COLOR := Color(1.0, 0.86, 0.36)
 static func _particles(parent: Node, at: Vector2, amount: int, color: Color, lifetime: float) -> CPUParticles2D:
 	var p := CPUParticles2D.new()
 	p.position = at
-	p.z_index = 20
+	p.z_index = 500
 	p.one_shot = true
 	p.explosiveness = 0.9
 	p.amount = amount
@@ -60,7 +60,7 @@ static func float_text(parent: Node, at: Vector2, text: String, color := Color.W
 		return
 	var label := Label.new()
 	label.text = text
-	label.z_index = 30
+	label.z_index = 510
 	label.add_theme_color_override("font_color", color)
 	label.add_theme_color_override("font_outline_color", Color(0.1, 0.05, 0.1))
 	label.add_theme_constant_override("outline_size", 4)
@@ -75,6 +75,20 @@ static func float_text(parent: Node, at: Vector2, text: String, color := Color.W
 	tween.chain().tween_callback(label.queue_free)
 
 
+## Tiny cyan spark above the hero: the dash is charged again.
+static func ready_spark(parent: Node, at: Vector2) -> void:
+	if parent == null or not parent.is_inside_tree():
+		return
+	var p := _particles(parent, at, 10, Color(0.55, 0.95, 1.0), 0.45)
+	p.spread = 180.0
+	p.gravity = Vector2(0, -20)
+	p.initial_velocity_min = 25.0
+	p.initial_velocity_max = 50.0
+	p.scale_amount_min = 1.5
+	p.scale_amount_max = 2.5
+	ring(parent, at, Color(0.55, 0.95, 1.0), 10.0)
+
+
 ## Expanding ring (levers, buttons, mechanisms).
 static func ring(parent: Node, at: Vector2, color := Color(0.6, 0.9, 1.0), radius := 22.0) -> void:
 	if parent == null or not parent.is_inside_tree():
@@ -83,7 +97,7 @@ static func ring(parent: Node, at: Vector2, color := Color(0.6, 0.9, 1.0), radiu
 	node.position = at
 	node.color = color
 	node.max_radius = radius
-	node.z_index = 20
+	node.z_index = 500
 	parent.add_child(node)
 
 

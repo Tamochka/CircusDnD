@@ -79,3 +79,13 @@ curl https://circusdnd-dialogue-backend.<account>.workers.dev/healthz
 ```sh
 npm test
 ```
+
+## Защита (джем-сборка)
+
+- `POST /v1/run/start {"run_id"}` → `{"pass"}` — пропуск на прохождение. Игра берёт его один раз и шлёт в `Authorization: Bearer`.
+- `/v1/dialogue/generate` требует пропуск, если задан секрет `RUN_PASS_SECRET` (`npx wrangler secret put RUN_PASS_SECRET`). Без секрета пропуск не проверяется (локальная разработка).
+- `/v1/dialogue/chatter` — живая болтовня Дракона, без пропуска.
+- Лимит на IP: binding `IP_LIMITER` в `wrangler.toml` (60 запросов в минуту).
+- Бюджет задач на прохождение (`RUN_TASK_LIMIT`) и дневной потолок (`DAILY_REQUEST_LIMIT`) считаются в KV `COUNTERS`. Пока KV не подключён, они не проверяются.
+- Ответ модели проверяется на сервере и в игре одинаково: число реплик, длина, запрещённые слова.
+- Адрес сервера в игре: настройка проекта `ai_dialogue/backend_url` или переменная `AI_DIALOGUE_BACKEND_URL`.

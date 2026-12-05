@@ -1,0 +1,50 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
+[ext_resource type="Script" path="res://gameplay/chamber_level.gd" id="level"]
+
+[node name="Magician6" instance=ExtResource("base")]
+script = ExtResource("level")
+guide_lines = PackedStringArray("Антракт. Публика ушла курить, гоблины — нет.", "Три норы, два рычага. Фокусница уже знает ответ. А ты?")
+guide_emotions = PackedInt32Array(0, 0)
+objective_text = "Три зала и выход. Каждый рычаг переключает свою нору."
+
+[node name="Board" parent="." index="0"]
+layout = "####################################
+#P....#########..........###########
+#N.V..#########..G..V....###########
+#.....#########..........L##########
+#..M..#########.....M....###########
+#.....#########################.E.##
+###.###########.V......#######...###
+#...L##########...M....#######.V.###
+#...###########....G...L############
+####################################"
+button_links = Array[Dictionary]([])
+vent_links = Array[Dictionary]([{
+"first": Vector2i(3, 2),
+"second": Vector2i(20, 2)
+}, {
+"first": Vector2i(3, 2),
+"second": Vector2i(16, 6)
+}, {
+"first": Vector2i(16, 6),
+"second": Vector2i(31, 7)
+}])
+vent_links_configured = true
+portal_switch_links = Array[Dictionary]([{
+"portal": Vector2i(3, 2),
+"switch": Vector2i(4, 7)
+}, {
+"portal": Vector2i(16, 6),
+"switch": Vector2i(25, 3)
+}])
+sequence_links = Array[Dictionary]([])
+goblin_routes = Array[Dictionary]([{
+"points": [Vector2i(17, 2), Vector2i(23, 1), Vector2i(23, 4), Vector2i(16, 4)],
+"start": Vector2i(17, 2)
+}, {
+"points": [Vector2i(19, 8), Vector2i(22, 6)],
+"start": Vector2i(19, 8)
+}])
+npc_type = "magician"

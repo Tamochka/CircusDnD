@@ -8,12 +8,25 @@
 
 config_version=5
 
+[ai_dialogue]
+
+backend_url="https://circusdnd-dialogue-backend.circusdnd.workers.dev/v1/dialogue/generate"
+
 [application]
 
 config/name="CircusDnD"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="CircusDnD-Jam-2026"
 run/main_scene="res://ui/main_menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
+
+[autoload]
+
+InputBindings="*res://gameplay/input_bindings.gd"
+Campaign="*res://gameplay/campaign.gd"
+AiRun="*res://gameplay/ai_dialogue/ai_run.gd"
+Sound="*res://gameplay/sound.gd"
 
 [display]
 
@@ -22,10 +35,6 @@ window/size/viewport_height=720
 window/size/mode=2
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-
-[autoload]
-
-InputBindings="*res://gameplay/input_bindings.gd"
 
 [physics]
 

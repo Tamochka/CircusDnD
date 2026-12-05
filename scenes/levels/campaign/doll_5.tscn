@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/playground.tscn" id="base"]
+[ext_resource type="Script" path="res://gameplay/chamber_level.gd" id="level"]
+
+[node name="Doll5" instance=ExtResource("base")]
+script = ExtResource("level")
+objective_text = "Проскочи мимо трёх проходов со сторожами."
+
+[node name="Board" parent="." index="0"]
+layout = "############################
+#####G#######G#####G########
+#####.#######.#####.########
+#####.#######.#####.########
+#P........................E#
+############################"
+button_links = Array[Dictionary]([])
+vent_links = Array[Dictionary]([])
+vent_links_configured = true
+goblin_routes = Array[Dictionary]([{
+"points": [Vector2i(5, 1)],
+"start": Vector2i(5, 1)
+}, {
+"points": [Vector2i(13, 1)],
+"start": Vector2i(13, 1)
+}, {
+"points": [Vector2i(19, 1)],
+"start": Vector2i(19, 1)
+}])

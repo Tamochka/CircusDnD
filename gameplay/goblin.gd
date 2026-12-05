@@ -51,7 +51,7 @@ const GOBLIN_ANIMATIONS := {
 ## randomly from patrol_zone.
 @export var patrol_route: Array[Vector2i] = []
 @export_range(1, 12) var sight_range := 3
-@export_range(0.0, 1.0, 0.05) var random_chase_chance := 0.25
+@export_range(0.0, 1.0, 0.05) var random_chase_chance := 0.0
 @export_range(10.0, 360.0) var field_of_view_degrees := 90.0
 @export_range(0, 6) var hearing_range := 2
 @export_range(0, 6) var search_turns := 4
@@ -65,11 +65,17 @@ var _board: GridBoard
 var _home_cell: Vector2i
 var _patrol_target := UNKNOWN_CELL
 var _route_index := 0
+var _blocked_turns := 0
+## Часовой с заданным направлением: не крутится, смотрит только сюда.
+var fixed_facing := Vector2i.ZERO
+## Сколько ещё ходов гоблин сидит в паутине (попадает только в погоне).
+var web_turns := 0
 var _pause_turns := 0
 var _search_turns_left := 0
 var _scan_index := 0
 var _random := RandomNumberGenerator.new()
 var _sprite: AnimatedSprite2D
+var _spotted := false
 
 
 func _ready() -> void:
@@ -126,9 +132,21 @@ func place_at(destination: Vector2i) -> void:
 	_pause_turns = 0
 	_search_turns_left = 0
 	_scan_index = 0
+	web_turns = 0
 	last_known_cell = UNKNOWN_CELL
 	next_patrol_cell = destination
 	_set_state(State.PATROL, true)
+
+
+## Баланс обзора: часовой с фиксированным взглядом видит на 1 дальше,
+## крутящийся часовой — обычно, ходячий — на 1 ближе.
+func apply_sight_balance(base := 3) -> void:
+	if fixed_facing != Vector2i.ZERO:
+		sight_range = base + 1
+	elif patrol_route.size() == 1:
+		sight_range = base
+	else:
+		sight_range = base - 1
 
 
 func prepare(board: GridBoard) -> void:
@@ -154,13 +172,37 @@ func take_turn(
 ) -> void:
 	_board = board
 
+	if web_turns > 0:
+		# Застрял в паутине: рвёт её, но с места пока не сходит.
+		web_turns -= 1
+		next_patrol_cell = cell
+		if not player_hidden and sees(target, board):
+			last_known_cell = target
+		if web_turns == 0:
+			board.mark_mire_torn(cell)
+		return
+
 	if not player_hidden and sees(target, board):
 		last_known_cell = target
+		var distance := maxi(absi(target.x - cell.x), absi(target.y - cell.y))
+		# Заметил издалека: один ход стоит и вглядывается («?»). Если герой
+		# всё ещё на виду на следующий ход — погоня («!»). Вплотную — сразу.
+		if state != State.CHASE and distance > 1 and not _spotted:
+			_spotted = true
+			_set_state(State.INVESTIGATE)
+			next_patrol_cell = cell
+			if absi(target.x - cell.x) >= absi(target.y - cell.y):
+				face(Vector2i(signi(target.x - cell.x), 0))
+			else:
+				face(Vector2i(0, signi(target.y - cell.y)))
+			return
+		_spotted = false
 		_set_state(State.CHASE)
 		if _random.randf() < random_chase_chance and _random_chase_step(target, board):
 			return
 		_chase_step(target, target, board)
 		return
+	_spotted = false
 
 	if not player_hidden and hears(target, player_moved, board):
 		last_known_cell = target
@@ -253,6 +295,9 @@ func _chase_step(move_target: Vector2i, player_cell: Vector2i, board: GridBoard)
 	move_to(step)
 	if player_cell != cell:
 		face(player_cell - cell)
+	if cell in board.mire and cell not in board.torn_mire:
+		web_turns = 1
+		_pop_mark("✱", Color("#e8e2ff"))
 
 
 func _investigate_step(board: GridBoard) -> void:
@@ -342,11 +387,20 @@ func _patrol_step(board: GridBoard) -> void:
 
 	var path := _patrol_path(board, _patrol_target)
 	if path.size() < 2:
+		# По маршруту не перескакиваем точку, если проход занят другим
+		# гоблином: ждём, пока освободится.
+		# Если точка закрыта насовсем (дверь), через 3 хода идём к следующей.
+		if not patrol_route.is_empty() and _blocked_turns < 3:
+			_blocked_turns += 1
+			next_patrol_cell = cell
+			return
+		_blocked_turns = 0
 		_patrol_target = UNKNOWN_CELL
 		next_patrol_cell = cell
 		_scan_next_direction()
 		return
 
+	_blocked_turns = 0
 	move_to(path[1])
 	if cell == _patrol_target:
 		_patrol_target = UNKNOWN_CELL
@@ -442,9 +496,16 @@ func _pick_full_map_target(board: GridBoard, reachable: Array[Vector2i]) -> Vect
 
 
 func _scan_next_direction() -> void:
-	var direction: Vector2i = SCAN_DIRECTIONS[_scan_index % SCAN_DIRECTIONS.size()]
-	_scan_index += 1
-	face(direction)
+	if fixed_facing != Vector2i.ZERO:
+		face(fixed_facing)
+		return
+	# Смотрим только туда, где есть свободная клетка: в углу не пялимся в стену.
+	for _i in range(SCAN_DIRECTIONS.size()):
+		var direction: Vector2i = SCAN_DIRECTIONS[_scan_index % SCAN_DIRECTIONS.size()]
+		_scan_index += 1
+		if _board == null or _board.is_walkable(cell + direction):
+			face(direction)
+			return
 
 
 func _set_state(new_state: int, force := false) -> void:
@@ -513,11 +574,11 @@ func _draw_vision() -> void:
 	if not get_viewport_rect().grow(margin).has_point(screen_origin):
 		return
 
-	var color := Color(1.0, 0.8, 0.35, 0.08)
+	var color := Color(1.0, 0.86, 0.45, 0.2)
 	if state == State.INVESTIGATE or state == State.SEARCH:
-		color = Color(1.0, 0.55, 0.2, 0.12)
+		color = Color(1.0, 0.6, 0.25, 0.26)
 	elif state == State.CHASE:
-		color = Color(1.0, 0.25, 0.2, 0.16)
+		color = Color(1.0, 0.3, 0.25, 0.32)
 
 	for y in range(cell.y - sight_range, cell.y + sight_range + 1):
 		for x in range(cell.x - sight_range, cell.x + sight_range + 1):
@@ -530,6 +591,8 @@ func _draw_vision() -> void:
 				Vector2.ONE * GridBoard.TILE_SIZE
 			)
 			draw_rect(tile_rect, color)
+			# Inner rim keeps the zone readable on the dark wooden floor.
+			draw_rect(tile_rect.grow(-1.5), Color(color, color.a * 1.6), false, 1.0)
 
 
 func _draw_state_mark() -> void:

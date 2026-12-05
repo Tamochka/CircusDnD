@@ -1,6 +1,11 @@
 extends Camera2D
 
-@export var dead_zone_cells := Vector2(6, 4)
+const KeyBindings = preload("res://gameplay/input_bindings.gd")
+
+## Tighter dead zone keeps the same look-ahead (~4 cells vertically) at the
+## closer zoom, so threats ahead stay on screen.
+@export var dead_zone_cells := Vector2(4, 2)
+const ZOOM := 2.9
 @export_range(0.05, 1.0, 0.01) var pan_duration := 0.26
 
 var _map_size: Vector2
@@ -9,7 +14,7 @@ var _pan: Tween
 
 
 func _ready() -> void:
-	zoom = Vector2(2.45, 2.45)
+	zoom = Vector2(ZOOM, ZOOM)
 	get_viewport().size_changed.connect(_fit_map_after_resize)
 
 
@@ -34,6 +39,10 @@ func follow(target: Vector2) -> void:
 	if _pan != null:
 		_pan.kill()
 	_destination = next_center
+	if KeyBindings.fast_mode:
+		position = _destination
+		_pan = null
+		return
 	_pan = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	_pan.tween_property(self, "position", _destination, pan_duration)
 
